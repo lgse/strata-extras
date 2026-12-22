@@ -1,0 +1,6 @@
+# Entries that are unmaintained or removed, by id: "unmaintained" or "removed".
+# See "Maintenance" in CONTRIBUTING.md. Strata shows a notice on installed
+# copies and never uninstalls them.
+#
+# "alice.csv-inspector" = "unmaintained"
+# example = "removed"

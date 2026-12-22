@@ -37,6 +37,7 @@ Each entry's README lists what it needs installed.
 ```text
 plugins/<author>.<name>/   manifest.toml, init.luau, *.luau, locales/, tests/, README.md
 integrations/<id>/         catalog.toml, the provider program, locales/, tests/, README.md
+status.toml                entries that are unmaintained or removed
 scripts/                   checks, the index builder and the review gate
 ```
 

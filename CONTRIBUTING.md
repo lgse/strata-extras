@@ -181,5 +181,14 @@ maintainer still merges every pull request.
 ## Maintenance
 
 Maintainers answer issues about their entries. An entry that breaks and stays
-broken for a Strata release cycle is marked unmaintained in its description, and
-removed after the next one.
+broken for a Strata release cycle is marked unmaintained, and removed after the
+next one:
+
+1. **Unmaintained:** add `"<id>" = "unmaintained"` to `status.toml`. Strata shows
+   a notice on installed copies.
+2. **Removed:** delete the entry's directory and change its line to
+   `"<id>" = "removed"`. Strata tells users who have it installed and leaves
+   their copy in place; it is never uninstalled for them.
+
+A maintainer can take an unmaintained entry back by fixing it and deleting its
+line.

@@ -64,11 +64,24 @@ def describe(entry: extras.Entry, directory: Path) -> dict:
 
 
 def build(root: Path, commit: str) -> dict:
+    status_file = root / extras.STATUS_FILE
+    status = extras.load_status(status_file.read_text()) if status_file.is_file() else {}
+    listed = []
+    for entry, directory in entries(root):
+        item = describe(entry, directory)
+        item["status"] = status.get(entry.id, "active")
+        listed.append(item)
+    removed = [
+        {"kind": "plugin" if extras.kind_of(entry_id) == PLUGINS else "integration", "id": entry_id}
+        for entry_id, value in sorted(status.items())
+        if value == "removed"
+    ]
     return {
         "schema_version": INDEX_SCHEMA_VERSION,
         "repository": "lgse/strata-extras",
         "commit": commit,
-        "entries": [describe(entry, directory) for entry, directory in entries(root)],
+        "entries": listed,
+        "removed": removed,
     }
 
 
