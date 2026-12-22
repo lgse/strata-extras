@@ -15,6 +15,10 @@ header says.
 - [ImageMagick](https://imagemagick.org), as `magick` or `convert`
 - `ff2png` from farbfeld, for files up to 4 MiB
 
+With ImageMagick installed, Strata shows these images by itself, without the
+details. To use this plugin instead, turn on **Override built-in previews** in
+its settings.
+
 ## What it asks for
 
 It may run `magick`, `convert` and `ff2png`. Strata runs them in a sandbox
