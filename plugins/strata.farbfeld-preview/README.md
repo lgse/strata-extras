@@ -13,7 +13,7 @@ One of these draws the image. Without one, the preview shows only what the file'
 header says.
 
 - [ImageMagick](https://imagemagick.org), as `magick` or `convert`
-- `ff2png` from farbfeld, for files up to 16 MiB
+- `ff2png` from farbfeld, for files up to 4 MiB
 
 ## What it asks for
 

@@ -7,7 +7,8 @@ local MAGIC = "farbfeld"
 local HEADER_BYTES = 16
 local BYTES_PER_PIXEL = 8
 local MAX_HEADER_EDGE = 65535
-local MAX_FF2PNG_STDIN_BYTES = 16 * 1024 * 1024
+-- strata.file.read_bytes returns at most this much and cuts the rest off without an error.
+local MAX_FF2PNG_STDIN_BYTES = 4 * 1024 * 1024
 local PNG_SIGNATURE = "\137PNG\r\n\26\n"
 
 -- Fills the %{name} placeholders of a translated message.

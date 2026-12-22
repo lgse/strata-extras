@@ -6,13 +6,16 @@ local env = getfenv(plugin.preview)
 
 local PNG = "\137PNG\r\n\26\n" .. string.rep("\0", 25)
 
+-- What Strata returns at most for one read, whatever was asked for.
+local READ_LIMIT = 4 * 1024 * 1024
+
 type Host = { bytes: string, run: ((any) -> any)?, calls: { any } }
 
 local function use(host: Host)
 	env.strata = {
 		file = {
 			read_bytes = function(offset: number, len: number)
-				return buffer.fromstring(string.sub(host.bytes, offset + 1, offset + len))
+				return buffer.fromstring(string.sub(host.bytes, offset + 1, offset + math.min(len, READ_LIMIT)))
 			end,
 		},
 		process = {
@@ -103,6 +106,21 @@ function tests.falls_back_to_ff2png()
 	local shown = open(#bytes)
 	assert(buffer.tostring(shown.image.png_bytes) == PNG)
 	assert(find(shown.badges, "ff2png") and not find(shown.badges, "Thumbnail"))
+end
+
+function tests.gives_ff2png_only_files_it_can_read_whole()
+	for _, case in { { size = READ_LIMIT, drawn = true }, { size = READ_LIMIT + 1, drawn = false } } do
+		local host: Host = { bytes = image(4, 4, string.rep("\255", case.size - 16)), calls = {} }
+		host.run = function(request)
+			assert(request.program == "ff2png", "not found")
+			assert(buffer.len(request.stdin) == case.size)
+			return converted()
+		end
+		use(host)
+		local shown = open(case.size)
+		assert((shown.image ~= nil) == case.drawn, case.size)
+		assert(host.calls[#host.calls].program == if case.drawn then "ff2png" else "convert")
+	end
 end
 
 function tests.shows_the_header_without_a_decoder()
