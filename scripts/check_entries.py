@@ -183,10 +183,28 @@ def check_integration(entry: Entry, directory: Path, owners: dict[str, list[str]
     return problems
 
 
+def check_status(root: Path) -> list[str]:
+    path = root / extras.STATUS_FILE
+    if not path.is_file():
+        return []
+    try:
+        table = extras.load_status(path.read_text())
+    except ValueError as error:
+        return [f"{extras.STATUS_FILE}: {error}"]
+    problems = []
+    for entry_id, status in sorted(table.items()):
+        exists = (root / extras.kind_of(entry_id) / entry_id).is_dir()
+        if status == "unmaintained" and not exists:
+            problems.append(f"{extras.STATUS_FILE}: {entry_id} is marked unmaintained but does not exist")
+        if status == "removed" and exists:
+            problems.append(f"{extras.STATUS_FILE}: {entry_id} is marked removed; delete its directory too")
+    return problems
+
+
 def check(root: Path, reserved: set[str]) -> list[str]:
     owners_file = root / ".github" / "CODEOWNERS"
     owners = extras.codeowners(owners_file.read_text()) if owners_file.is_file() else {}
-    problems = []
+    problems = check_status(root)
     for entry, directory in entries(root):
         found = check_common(entry, directory, owners, reserved)
         if directory.is_dir():

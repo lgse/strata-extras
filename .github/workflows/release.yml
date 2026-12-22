@@ -30,7 +30,7 @@ jobs:
         id: plan
         run: |
           last=$(git tag --list 'v*' --sort=-creatordate | head -n 1)
-          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- plugins integrations; then
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- plugins integrations status.toml; then
             echo "No entry changed since $last."
             echo "release=false" >> "$GITHUB_OUTPUT"
             exit 0

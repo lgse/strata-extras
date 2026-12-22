@@ -142,6 +142,38 @@ class CheckEntriesTest(unittest.TestCase):
         self.assertFalse(any("locales/de.json" in p for p in problems))
 
 
+class StatusTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        write(self.root, repository(self.root))
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def test_index_carries_status_and_removed_entries(self):
+        write(self.root, {"status.toml": '"alice.csv-inspector" = "unmaintained"\ngone = "removed"\n"bob.old" = "removed"\n'})
+        self.assertEqual(check_entries.check(self.root, set()), [])
+        index = build_index.build(self.root, "0" * 40)
+        status = {entry["id"]: entry["status"] for entry in index["entries"]}
+        self.assertEqual(status, {"alice.csv-inspector": "unmaintained", "example": "active"})
+        self.assertEqual(
+            index["removed"],
+            [{"kind": "plugin", "id": "bob.old"}, {"kind": "integration", "id": "gone"}],
+        )
+
+    def test_rejects_inconsistent_status(self):
+        write(self.root, {"status.toml": 'example = "removed"\nnobody = "unmaintained"\n'})
+        problems = check_entries.check(self.root, set())
+        self.assertIn("status.toml: example is marked removed; delete its directory too", problems)
+        self.assertIn("status.toml: nobody is marked unmaintained but does not exist", problems)
+
+    def test_rejects_unknown_status(self):
+        write(self.root, {"status.toml": 'example = "deprecated"\n'})
+        (problem,) = check_entries.check(self.root, set())
+        self.assertIn("status must be one of removed, unmaintained", problem)
+
+
 class BuildIndexTest(unittest.TestCase):
     def test_hashes_only_installed_files(self):
         with tempfile.TemporaryDirectory() as directory:

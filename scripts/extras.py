@@ -103,6 +103,24 @@ def grants(manifest: dict) -> set[str]:
     return result
 
 
+STATUS_FILE = "status.toml"
+STATUSES = {"unmaintained", "removed"}
+
+
+def kind_of(entry_id: str) -> str:
+    """Plugin ids always contain a dot; integration slugs never do."""
+    return PLUGINS if "." in entry_id else INTEGRATIONS
+
+
+def load_status(text: str) -> dict[str, str]:
+    """`status.toml`: entry id → "unmaintained" or "removed"."""
+    table = parse_toml(text)
+    for entry_id, status in table.items():
+        if status not in STATUSES:
+            raise ValueError(f"{entry_id}: status must be one of {', '.join(sorted(STATUSES))}")
+    return table
+
+
 def codeowners(text: str) -> dict[str, list[str]]:
     """Owners by pattern, logins without the leading `@`."""
     owners: dict[str, list[str]] = {}
