@@ -170,6 +170,7 @@ function tests.leaves_out_what_the_settings_and_tailscale_hide()
 		k6 = peer("nServerOffline", "backup-box", "linux", { "100.64.0.7" }, tagged({ Online = false })),
 		k7 = peer("nServerExpired", "old-box", "linux", { "100.64.0.8" }, tagged({ Expired = true })),
 		k8 = peer("nHidden", "secret-box", "linux", { "100.64.0.9" }, tagged()),
+		k9 = peer("nOtherTag", "ci-box", "linux", { "100.64.0.20" }, tagged({ Tags = { "tag:ci" } })),
 	}
 	local this = peer("nSelf", "my-laptop", "linux", { "100.64.0.1" }, { Tags = { "tag:dev" }, sshHostKeys = keys })
 	local section = refresh(running(peers, this), {
