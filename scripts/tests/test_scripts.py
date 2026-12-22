@@ -187,6 +187,23 @@ class CheckEntriesTest(unittest.TestCase):
         ):
             self.assertTrue(any(expected in p for p in problems), (expected, problems))
 
+    def test_rejects_an_entry_script_strata_would_not_install(self):
+        write(
+            self.root,
+            {
+                "plugins/alice.csv-inspector/manifest.toml": PLUGIN + 'entry = "tests/main.luau"\n',
+                "plugins/alice.csv-inspector/tests/main.luau": "return {}\n",
+                "integrations/example/catalog.toml": INTEGRATION.replace('"provider.py"', '"./provider.py"'),
+            },
+        )
+        self.assertEqual(
+            check_entries.check(self.root, set()),
+            [
+                "plugins/alice.csv-inspector: entry script 'tests/main.luau' is not among the files Strata installs",
+                "integrations/example: entry './provider.py' is not among the files Strata installs",
+            ],
+        )
+
     def test_rejects_text_strata_would_not_show(self):
         write(
             self.root,

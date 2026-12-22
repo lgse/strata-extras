@@ -56,10 +56,14 @@ def files(directory: Path) -> list[str]:
     )
 
 
+def installed_files(directory: Path) -> list[str]:
+    return [relative for relative in files(directory) if extras.installed(relative)]
+
+
 def check_files(entry: Entry, directory: Path) -> list[str]:
     """The names, sizes and counts Strata accepts for the files it installs."""
     problems = []
-    installed = [relative for relative in files(directory) if extras.installed(relative)]
+    installed = installed_files(directory)
     sizes = {relative: (directory / relative).lstat().st_size for relative in installed}
     for relative, size in sizes.items():
         if len(relative) > extras.MAX_PATH_BYTES or not all(map(extras.FILE_NAME.match, relative.split("/"))):
@@ -177,8 +181,8 @@ def check_plugin(entry: Entry, directory: Path) -> list[str]:
     if "default_enabled" in manifest:
         problems.append("default_enabled applies only to bundled plugins; remove it")
     entry_file = manifest.get("entry", "init.luau")
-    if not isinstance(entry_file, str) or not (directory / entry_file).is_file():
-        problems.append(f"entry script {entry_file!r} is missing")
+    if entry_file not in installed_files(directory):
+        problems.append(f"entry script {entry_file!r} is not among the files Strata installs")
     for relative in files(directory):
         top = relative.split("/", 1)[0]
         if relative in PLUGIN_TOP_LEVEL_FILES or top in ("locales", "tests"):
@@ -226,9 +230,10 @@ def check_integration(entry: Entry, directory: Path, owners: dict[str, list[str]
     maintainer = catalog.get("maintainer")
     if isinstance(maintainer, str) and maintainer not in extras.entry_owners(owners, entry):
         problems.append(f"maintainer {maintainer!r} must be listed on the /{entry.path}/ line of .github/CODEOWNERS")
+    installed = installed_files(directory)
     entry_file = catalog.get("entry")
-    if isinstance(entry_file, str) and not (directory / entry_file).is_file():
-        problems.append(f"entry {entry_file!r} is missing")
+    if isinstance(entry_file, str) and entry_file not in installed:
+        problems.append(f"entry {entry_file!r} is not among the files Strata installs")
     for reserved in sorted(extras.INTEGRATION_RESERVED_FILES):
         if (directory / reserved).exists():
             problems.append(f"{reserved}: Strata writes this file on install; do not ship it")
@@ -237,8 +242,8 @@ def check_integration(entry: Entry, directory: Path, owners: dict[str, list[str]
         problems.append("catalog icon must name an entry under [icons]")
     for icon, file in icons.items():
         path = directory / str(file)
-        if not path.is_file():
-            problems.append(f"icon {icon}: {file} is missing")
+        if file not in installed:
+            problems.append(f"icon {icon}: {file} is not among the files Strata installs")
             continue
         data = path.read_bytes()
         size = png_size(data)
