@@ -11,6 +11,7 @@
 # /plugins/you.csv-inspector/ @you
 # /integrations/example/ @you
 
+/integrations/kdeconnect/ @HopelessBhai @l0gicgate
 /integrations/localsend/ @l0gicgate
 
 # Repository files: core maintainers only. Keep these last so they win.
