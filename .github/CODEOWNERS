@@ -11,6 +11,7 @@
 # /plugins/you.csv-inspector/ @you
 # /integrations/example/ @you
 
+/integrations/kdeconnect/ @HopelessBhai @l0gicgate
 /integrations/localsend/ @l0gicgate
 /plugins/strata.farbfeld-preview/ @l0gicgate
 /plugins/strata.tailscale-sftp/ @l0gicgate
