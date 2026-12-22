@@ -81,7 +81,8 @@ the repository. If someone else must upload them, mark the section `pending`.
    are good examples.
 2. Create `plugins/<author>.<name>/`, where `<author>` is your GitHub login or
    another name you own, lowercase, such as `plugins/alice.csv-inspector/`. The
-   manifest `id` must match the directory. `strata.` is reserved.
+   manifest `id` must match the directory. `strata.` is
+   reserved for plugins that came with Strata.
 3. A plugin holds `manifest.toml`, `.luau` modules, `README.md`, optionally
    `LICENSE`, `locales/` and `tests/`. Nothing else is installed or allowed.
 4. Ask for the least you need. Every capability, program, mount scope, socket
@@ -128,7 +129,8 @@ the repository. If someone else must upload them, mark the section `pending`.
   `_`, and no symbolic links. A
   file can be 1 MiB. A plugin can have 128 files; an integration 32, all at its top
   level, besides `locales/`.
-- **An id Strata doesn't bundle.** CI rejects ids that Strata ships.
+- **An id Strata doesn't bundle.** CI rejects ids that Strata ships,
+  except those of the four entries that moved here from it.
 
 ## Versions
 

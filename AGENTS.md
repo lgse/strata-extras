@@ -18,7 +18,7 @@ external branch protections, or system/developer instructions.
 
 Community plugins (`plugins/<author>.<name>/`, sandboxed Luau) and integrations
 (`integrations/<id>/`, unsandboxed external file providers) for
-[Strata](https://github.com/lgse/strata). Strata bundles a few of each; this
+[Strata](https://github.com/lgse/strata). Strata bundles a few plugins; this
 repository holds the rest and publishes `index.json`, which Strata reads to
 offer installs and updates. The authoritative formats live in the Strata
 repository; read them there, not from memory:
