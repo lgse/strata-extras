@@ -104,7 +104,7 @@ def check_common(entry: Entry, directory: Path, owners: dict[str, list[str]], re
         problems.append("README.md is missing")
     if not extras.entry_owners(owners, entry):
         problems.append(f"no line for /{entry.path}/ in .github/CODEOWNERS")
-    if entry.id in reserved:
+    if entry.id in reserved - extras.MOVED_FROM_STRATA:
         problems.append("Strata bundles an entry with this id")
     locales = directory / "locales"
     if locales.exists() and not locales.is_dir():

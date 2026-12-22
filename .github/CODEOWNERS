@@ -11,6 +11,8 @@
 # /plugins/you.csv-inspector/ @you
 # /integrations/example/ @you
 
+/integrations/localsend/ @l0gicgate
+
 # Repository files: core maintainers only. Keep these last so they win.
 /.github/ @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht
 /scripts/ @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht
