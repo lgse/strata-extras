@@ -112,6 +112,15 @@ def build(root: Path, commit: str) -> dict:
     }
 
 
+def encode(index: dict) -> str:
+    """Raises ValueError for an index Strata could not read, which would cost every user
+    every entry: one holding NaN, which TOML can spell and JSON cannot, or one too long."""
+    text = json.dumps(index, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    if len(text.encode()) > extras.MAX_INDEX_BYTES:
+        raise ValueError(f"the index is over the {extras.MAX_INDEX_BYTES // 1024 // 1024} MiB Strata reads")
+    return text
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
@@ -122,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         print("--commit must be a full 40-character SHA", file=sys.stderr)
         return 2
     index = build(arguments.root, arguments.commit)
-    arguments.output.write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n")
+    arguments.output.write_text(encode(index))
     print(f"wrote {len(index['entries'])} entries to {arguments.output}", file=sys.stderr)
     return 0
 

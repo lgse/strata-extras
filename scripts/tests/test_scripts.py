@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -153,7 +154,7 @@ class CheckEntriesTest(unittest.TestCase):
                 "plugins/alice.csv-inspector/big.luau": "-" * (extras.MAX_FILE_BYTES + 1),
                 "plugins/alice.csv-inspector/locales/de.json": table,
                 "integrations/example/lib/helper.py": "",
-                "integrations/example/catalog.toml": INTEGRATION + 'version = "1.0"\n',
+                "integrations/example/catalog.toml": INTEGRATION + 'version = "1.0"\nprotocol = nan\nmin_strata = 1.5\n',
             },
         )
         problems = check_entries.check(self.root, set())
@@ -164,8 +165,11 @@ class CheckEntriesTest(unittest.TestCase):
             "example: lib/helper.py: Strata installs no directory but locales/",
             "example: must have at most 32 files",
             "example: catalog version must be MAJOR.MINOR.PATCH",
+            "example: catalog min_strata must be MAJOR.MINOR.PATCH",
+            "example: catalog protocol must be an integer",
         ):
             self.assertTrue(any(expected in p for p in problems), (expected, problems))
+
     def test_a_final_newline_passes_no_name_or_version_rule(self):
         write(
             self.root,
@@ -270,6 +274,18 @@ class BuildIndexTest(unittest.TestCase):
         self.assertEqual(plugin["translations"], {"de": {"name": "CSV-Prüfer"}, "fr": {"name": "Inspecteur\u202fCSV"}})
         self.assertEqual((plugin["maintainer"], integration["maintainer"]), ("alice", "bob"))
         self.assertEqual(integration["version"], "1.2.0")
+
+    def test_writes_no_index_strata_cannot_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write(root, repository(root))
+            index = build_index.build(root, "0" * 40)
+            self.assertEqual(json.loads(build_index.encode(index)), index)
+            with mock.patch.object(extras, "MAX_INDEX_BYTES", 100), self.assertRaisesRegex(ValueError, "MiB"):
+                build_index.encode(index)
+            write(root, {"plugins/alice.csv-inspector/manifest.toml": PLUGIN + "min_strata = nan\n"})
+            with self.assertRaisesRegex(ValueError, "nan"):
+                build_index.encode(build_index.build(root, "0" * 40))
 
 
 class ReviewGateTest(unittest.TestCase):

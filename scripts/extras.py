@@ -47,6 +47,8 @@ MAX_PLUGIN_FILES = 128
 MAX_INTEGRATION_FILES = 32  # besides locales/
 MAX_LOCALE_FILES = 64
 MAX_LOCALE_BYTES = 64 * 1024
+# Strata reads no index longer than this.
+MAX_INDEX_BYTES = 8 * 1024 * 1024
 
 # Past these, Strata's community list leaves the entry out, or shows a translation in English.
 MAX_LISTED_BYTES = {"name": 256, "description": 1600}

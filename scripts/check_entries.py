@@ -169,7 +169,7 @@ def check_plugin(entry: Entry, directory: Path) -> list[str]:
     if isinstance(manifest.get("version"), str) and parse_version(manifest["version"]) is None:
         problems.append("manifest version must be MAJOR.MINOR.PATCH, optionally with a -prerelease")
     api_version = manifest.get("api_version")
-    if not isinstance(api_version, int) or not 1 <= api_version <= extras.MAX_PLUGIN_API_VERSION:
+    if type(api_version) is not int or not 1 <= api_version <= extras.MAX_PLUGIN_API_VERSION:
         problems.append(f"manifest api_version must be an integer in 1..={extras.MAX_PLUGIN_API_VERSION}")
     kinds = manifest.get("kinds")
     if not isinstance(kinds, list) or not kinds:
@@ -214,8 +214,12 @@ def check_integration(entry: Entry, directory: Path, owners: dict[str, list[str]
             problems.append(f"catalog {key} must be a non-empty string")
     if catalog.get("category") not in extras.INTEGRATION_CATEGORIES:
         problems.append(f"catalog category must be one of {', '.join(sorted(extras.INTEGRATION_CATEGORIES))}")
-    if "version" in catalog and not extras.INTEGRATION_VERSION.match(str(catalog["version"])):
-        problems.append("catalog version must be MAJOR.MINOR.PATCH, optionally with -alpha.N, -beta.N or -rc.N")
+    for key in ("version", "min_strata"):
+        if key in catalog and not extras.INTEGRATION_VERSION.match(str(catalog[key])):
+            problems.append(f"catalog {key} must be MAJOR.MINOR.PATCH, optionally with -alpha.N, -beta.N or -rc.N")
+    protocol = catalog.get("protocol", 1)
+    if type(protocol) is not int or protocol < 1:
+        problems.append("catalog protocol must be an integer, 1 or more")
     runtime = catalog.get("runtime")
     if isinstance(runtime, str) and "/" in runtime:
         problems.append("catalog runtime is an interpreter name, not a path")
