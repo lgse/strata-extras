@@ -47,7 +47,8 @@ def translations(manifest: dict, directory: Path) -> dict[str, dict[str, str]]:
     return found
 
 
-def describe(entry: extras.Entry, directory: Path, owners: dict[str, list[str]]) -> dict:
+def describe(entry: extras.Entry, directory: Path, owners: dict[str, list[str]], filed: dict) -> dict:
+    """`filed` is the plugin's table in `listing.toml`; an integration has none."""
     manifest = extras.parse_toml((directory / entry.manifest).read_text())
     item = {
         "kind": "plugin" if entry.kind == PLUGINS else "integration",
@@ -63,6 +64,7 @@ def describe(entry: extras.Entry, directory: Path, owners: dict[str, list[str]])
             "kinds": manifest["kinds"],
             "grants": sorted(extras.grants(manifest)),
         }
+        item |= {key: filed[key] for key in extras.LISTING_KEYS if key in filed}
     else:
         item |= {
             "category": manifest["category"],
@@ -93,9 +95,11 @@ def build(root: Path, commit: str) -> dict:
     status = extras.load_status(status_file.read_text()) if status_file.is_file() else {}
     owners_file = root / ".github" / "CODEOWNERS"
     owners = extras.codeowners(owners_file.read_text()) if owners_file.is_file() else {}
+    listing_file = root / extras.LISTING_FILE
+    listing = extras.load_listing(listing_file.read_text()) if listing_file.is_file() else {}
     listed = []
     for entry, directory in entries(root):
-        item = describe(entry, directory, owners)
+        item = describe(entry, directory, owners, listing.get(entry.id, {}))
         item["status"] = status.get(entry.id, "active")
         listed.append(item)
     removed = [
