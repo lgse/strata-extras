@@ -116,6 +116,12 @@ class CheckEntriesTest(unittest.TestCase):
         self.assertTrue(any("strata.thing: the strata. namespace" in p for p in problems))
         self.assertTrue(any("integrations/example: Strata bundles" in p for p in problems))
 
+    def test_an_entry_that_moved_here_may_still_be_bundled(self):
+        moved = {"integrations/localsend/catalog.toml": INTEGRATION.replace('"example"', '"localsend"')}
+        write(self.root, moved)
+        problems = check_entries.check(self.root, {"localsend"})
+        self.assertFalse(any("Strata bundles" in p for p in problems), problems)
+
     def test_rejects_mismatched_id_and_shipped_registration(self):
         write(
             self.root,

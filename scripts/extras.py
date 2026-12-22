@@ -27,6 +27,10 @@ MAX_PLUGIN_API_VERSION = 3
 PLUGIN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
 RESERVED_PLUGIN_NAMESPACES = {"strata"}
 
+# Entries that moved here from Strata (lgse/strata#3586). They keep the ids they had there,
+# which Strata's `main` may still bundle.
+MOVED_FROM_STRATA = {"kdeconnect", "localsend"}
+
 # Strata's provider slug (ASCII alphanumerics and `-`, at most 64 bytes),
 # narrowed to lowercase.
 INTEGRATION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
