@@ -94,8 +94,8 @@ handoff.
   `actionlint`.
 - **Isolation.** Never install an entry into the developer's own
   `~/.config/strata/` or run Strata against their desktop session to test it
-  unless the owner asks. Exercising an entry in Strata and capturing it is the
-  contributor's job.
+  unless the owner asks. Exercise and capture it in Strata's `qa-drive`
+  container instead; see "Issues and pull requests".
 - **Docs-only changes:** review the full diff, verify links and commands, and run
   `git diff --check`.
 
@@ -119,10 +119,13 @@ pull request text into a shell command; pass it through `env`.
   leave the section `pending` or ask the owner to capture or upload them.
   - Run Strata with `./scripts/qa-drive.sh` from a checkout of
     [lgse/strata](https://github.com/lgse/strata). It keeps the app in a container
-    with a configuration of its own: copy the plugin to
-    `$XDG_CONFIG_HOME/strata/plugins/` there, `restart` with
-    `--pref plugins_enabled=true`, turn the plugin on in Settings, and use
-    `screenshot`. Use a short video when motion matters.
+    with a configuration of its own. The container sees only that checkout, as
+    `/workspace`: put a copy of the plugin under its `target/`, then copy it in
+    with
+    `exec 'mkdir -p "$XDG_CONFIG_HOME/strata/plugins" && cp -r /workspace/target/<id> "$XDG_CONFIG_HOME/strata/plugins/"'`.
+    `restart` with `--pref plugins_enabled=true`, turn the plugin on in
+    Settings → Plugins, and use `screenshot`. Use a short video when motion
+    matters.
   - Use made-up data, such as invented device names. Look at each capture and
     check that the plugin made what it shows, not Strata's own preview.
   - Reference the files in the section, as in `![What it shows](./preview.png)`,

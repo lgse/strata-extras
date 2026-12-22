@@ -7,9 +7,10 @@
 <!--
 Required when this adds or changes a plugin: drag screenshots or a short video of
 the plugin working in Strata into this GitHub editor, or upload them with
-`gh pr edit --attach`, and keep the generated attachment links here. Show the preview, column, badges or sidebar section, and
-the plugin's row in Settings → Plugins. The "Visual evidence" check fails until
-this section has them. Do not commit captures to the repository.
+`gh pr edit --attach`, and keep the generated attachment links here. Show the
+preview, column, badges or sidebar section, and the plugin's row in
+Settings → Plugins. The "Visual evidence" check fails until this section has
+them. Do not commit captures to the repository.
 For changes with nothing to show, write "N/A" and say why.
 -->
 
