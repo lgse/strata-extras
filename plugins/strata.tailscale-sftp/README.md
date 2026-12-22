@@ -10,7 +10,8 @@ for it still apply.
 - Online devices come first. Offline ones are dimmed, and can still be tried with
   **Connect anyway** in their menu.
 - The menu also copies a device's Tailscale IP or SFTP address.
-- Mullvad exit nodes and devices shared only to reach a service are left out.
+- Mullvad exit nodes are left out, and so are devices listed only because you
+  shared one of yours with their owner.
 - Nothing is shown while Tailscale is not installed. When it is stopped or needs a
   login, the section says so.
 
