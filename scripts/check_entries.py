@@ -161,8 +161,11 @@ def check_plugin(entry: Entry, directory: Path) -> list[str]:
     problems = []
     if not extras.PLUGIN_ID.match(entry.id):
         problems.append("directory name must be <author>.<name>, lowercase, such as you.csv-inspector")
-    elif entry.id.split(".", 1)[0] in extras.RESERVED_PLUGIN_NAMESPACES:
-        problems.append("the strata. namespace is reserved for plugins Strata bundles")
+    elif (
+        entry.id.split(".", 1)[0] in extras.RESERVED_PLUGIN_NAMESPACES
+        and entry.id not in extras.MOVED_FROM_STRATA
+    ):
+        problems.append("the strata. namespace is reserved for plugins made for Strata itself")
     try:
         manifest = extras.parse_toml((directory / "manifest.toml").read_text())
     except FileNotFoundError:

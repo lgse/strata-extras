@@ -84,7 +84,8 @@ handoff.
 - Every change: `python3 scripts/check_entries.py` (add `--strata <checkout>`
   to also reject bundled ids) and
   `python3 scripts/check_versions.py --base origin/main`.
-- Plugins: `luau-compile --null <files>` for syntax (required in CI);
+- Plugins: `luau-compile --null <files>` for syntax and
+  `python3 scripts/plugin_tests.py` for their tests (both required in CI);
   `luau-lsp analyze --platform=standard --definitions=<strata>/types/strata.d.luau <files>`
   for types (advisory in CI).
 - Integrations: `python3 scripts/integration_tests.py`, or

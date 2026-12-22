@@ -72,7 +72,7 @@ jobs:
           echo "$LUAU_SHA256  $RUNNER_TEMP/luau.zip" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/luau"
           unzip -q "$RUNNER_TEMP/luau.zip" -d "$RUNNER_TEMP/luau"
-          chmod +x "$RUNNER_TEMP/luau/luau-compile"
+          chmod +x "$RUNNER_TEMP/luau/luau" "$RUNNER_TEMP/luau/luau-compile"
 
       - name: Compile every plugin module
         run: |
@@ -81,6 +81,9 @@ jobs:
             "$RUNNER_TEMP/luau/luau-compile" --null "$file" > /dev/null || status=1
           done < <(find plugins -name '*.luau' -print0)
           exit "$status"
+
+      - name: Run each plugin's tests
+        run: python3 scripts/plugin_tests.py --luau "$RUNNER_TEMP/luau/luau"
 
   plugin-types:
     # Advisory: Strata's own bundled plugins do not type-check cleanly yet, so
