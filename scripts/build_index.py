@@ -73,7 +73,10 @@ def describe(entry: extras.Entry, directory: Path, owners: dict[str, list[str]])
         # Optional: Strata compares the file hashes to find an update.
         if "version" in manifest:
             item["version"] = manifest["version"]
-    maintainer = manifest.get("maintainer") or next(iter(extras.entry_owners(owners, entry)), None)
+    # Only CODEOWNERS says who maintains a plugin: its manifest changes without a core review.
+    listed = extras.entry_owners(owners, entry)
+    declared = manifest.get("maintainer") if entry.kind != PLUGINS else None
+    maintainer = declared if declared in listed else next(iter(listed), None)
     if maintainer:
         item["maintainer"] = maintainer
     if "min_strata" in manifest:

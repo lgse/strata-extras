@@ -223,6 +223,7 @@ class BuildIndexTest(unittest.TestCase):
                 | {
                     "plugins/alice.csv-inspector/locales/de.json": json.dumps(german),
                     "plugins/alice.csv-inspector/locales/fr.json": json.dumps({"CSV Inspector": "Inspecteur\u202fCSV"}),
+                    "plugins/alice.csv-inspector/manifest.toml": PLUGIN + 'maintainer = "mallory"\n',
                     "integrations/example/catalog.toml": INTEGRATION + 'version = "1.2.0"\n',
                 },
             )
