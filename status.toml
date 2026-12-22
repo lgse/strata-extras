@@ -4,3 +4,6 @@
 #
 # "alice.csv-inspector" = "unmaintained"
 # example = "removed"
+
+# Strata previews these images itself when ImageMagick is installed.
+"strata.farbfeld-preview" = "removed"

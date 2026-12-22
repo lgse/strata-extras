@@ -125,7 +125,7 @@ class CheckEntriesTest(unittest.TestCase):
         self.assertFalse(any("Strata bundles" in p for p in problems), problems)
 
     def test_a_plugin_that_moved_here_keeps_its_strata_id(self):
-        moved = "strata.farbfeld-preview"
+        moved = "strata.tailscale-sftp"
         write(self.root, {f"plugins/{moved}/manifest.toml": PLUGIN.replace("alice.csv-inspector", moved)})
         problems = check_entries.check(self.root, {moved})
         self.assertFalse(any("namespace" in p or "Strata bundles" in p for p in problems), problems)
