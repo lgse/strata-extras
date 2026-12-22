@@ -32,7 +32,6 @@ RESERVED_PLUGIN_NAMESPACES = {"strata"}
 MOVED_FROM_STRATA = {
     "kdeconnect",
     "localsend",
-    "strata.farbfeld-preview",
     "strata.tailscale-sftp",
 }
 

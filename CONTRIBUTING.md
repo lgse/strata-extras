@@ -115,7 +115,7 @@ the repository. If someone else must upload them, mark the section `pending`.
   `tests/apt-packages.txt`. Plugin tests are `tests/test_*.luau` files that load
   the plugin with `require("../entry")` and give it stand-ins for the parts of
   Strata it uses, as
-  [`strata.farbfeld-preview`](plugins/strata.farbfeld-preview/tests/test_preview.luau)
+  [`strata.tailscale-sftp`](plugins/strata.tailscale-sftp/tests/test_sidebar.luau)
   does. They run with `python3 scripts/plugin_tests.py`, which needs `luau`.
 - **Translations** are optional. English is the default. Add `locales/<lang>.json`
   mapping each English string to its translation, in the same format as Strata's
@@ -130,7 +130,7 @@ the repository. If someone else must upload them, mark the section `pending`.
   file can be 1 MiB. A plugin can have 128 files; an integration 32, all at its top
   level, besides `locales/`.
 - **An id Strata doesn't bundle.** CI rejects ids that Strata ships,
-  except those of the four entries that moved here from it.
+  except those of the three entries that moved here from it.
 
 ## Versions
 
