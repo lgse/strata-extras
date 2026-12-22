@@ -20,23 +20,25 @@ INTEGRATIONS = "integrations"
 # Strata raises CURRENT_PLUGIN_API_VERSION.
 MAX_PLUGIN_API_VERSION = 3
 
+# The patterns here end in `\Z`: `$` would let a final newline through.
+
 # `<author>.<name>`: lowercase, one dot. Strata accepts more, but a fixed shape
 # keeps ids unique per author and leaves `strata.` to first-party plugins.
-PLUGIN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$")
+PLUGIN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
 RESERVED_PLUGIN_NAMESPACES = {"strata"}
 
 # Strata's provider slug (ASCII alphanumerics and `-`, at most 64 bytes),
 # narrowed to lowercase.
-INTEGRATION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+INTEGRATION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 INTEGRATION_CATEGORIES = {"cloud", "devices", "version-control", "other"}
-INTEGRATION_VERSION = re.compile(r"^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}(-(alpha|beta|rc)\.(0|[1-9]\d*))?$")
+INTEGRATION_VERSION = re.compile(r"^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}(-(alpha|beta|rc)\.(0|[1-9]\d*))?\Z")
 # Strata writes these into an installed integration itself.
 INTEGRATION_RESERVED_FILES = {"provider.json", "catalog-install.json", "disabled"}
 
-LOCALE_FILE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?\.json$")
+LOCALE_FILE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?\.json\Z")
 
 # Strata refuses an entry whose installed files break these.
-FILE_NAME = re.compile(r"^[A-Za-z0-9_+-][A-Za-z0-9._+-]*$")
+FILE_NAME = re.compile(r"^[A-Za-z0-9_+-][A-Za-z0-9._+-]*\Z")
 MAX_PATH_BYTES = 200
 MAX_INTEGRATION_NAME_BYTES = 64
 MAX_FILE_BYTES = 1024 * 1024

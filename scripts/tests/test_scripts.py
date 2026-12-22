@@ -166,6 +166,23 @@ class CheckEntriesTest(unittest.TestCase):
             "example: catalog version must be MAJOR.MINOR.PATCH",
         ):
             self.assertTrue(any(expected in p for p in problems), (expected, problems))
+    def test_a_final_newline_passes_no_name_or_version_rule(self):
+        write(
+            self.root,
+            {
+                "plugins/alice.csv-inspector/locales/de.json\n": "{}",
+                "integrations/example/helper\n": "",
+                "integrations/example/catalog.toml": INTEGRATION + 'version = "1.0.0\\n"\n',
+            },
+        )
+        problems = check_entries.check(self.root, set())
+        for expected in (
+            "alice.csv-inspector: locales/de.json\n: expected <language>.json",
+            "example: helper\n: use at most 200",
+            "example: catalog version must be MAJOR.MINOR.PATCH",
+        ):
+            self.assertTrue(any(expected in p for p in problems), (expected, problems))
+
     def test_rejects_text_strata_would_not_show(self):
         write(
             self.root,
@@ -382,6 +399,8 @@ class CheckVersionsTest(ReviewGateTest):
         ordered = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1", "1.10.0"]
         keys = [check_versions.parse(version) for version in ordered]
         self.assertEqual(keys, sorted(keys))
+        for refused in ("1.0.0\n", "1.0.0-rc..1", "1.0.0-01", "1.0.0-"):
+            self.assertIsNone(check_versions.parse(refused), refused)
         self.assertIsNone(check_versions.parse("1.0"))
         self.assertIsNone(check_versions.parse("01.0.0"))
 
