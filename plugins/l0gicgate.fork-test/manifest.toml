@@ -1,0 +1,9 @@
+id = "l0gicgate.fork-test"
+name = "Fork test"
+version = "0.1.0"
+api_version = 1
+description = "Throwaway plugin for testing pull request checks from a fork. Do not merge."
+kinds = ["preview"]
+
+[preview]
+extensions = ["forktest"]
