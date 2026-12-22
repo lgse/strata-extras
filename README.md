@@ -48,10 +48,11 @@ every installed file.
 ## Versions and updates
 
 Each entry has its own version: a plugin's SemVer `version` in its manifest
-(raised with every change), and for integrations the hash of their files until
-they gain a version field. Once a day, when anything changed, a dated release
-publishes a new `index.json`. Strata compares it with what you have installed;
-it never updates an entry without asking you.
+(raised with every change), and for integrations the hash of their files, with an
+optional `version` to show. Once a day, when anything changed, a dated release
+publishes a new `index.json`. Strata compares it with what you have installed and
+asks before it updates an entry, unless you let it install plugin updates that ask
+for no new permissions.
 
 ## Contributing
 

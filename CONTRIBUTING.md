@@ -115,9 +115,15 @@ the repository. If someone else must upload them, mark the section `pending`.
 - **Translations** are optional. English is the default. Add `locales/<lang>.json`
   mapping each English string to its translation, in the same format as Strata's
   [data/locales](https://github.com/lgse/strata/tree/main/data/locales); use the
-  same language tags, such as `de` or `pt-BR`. Strata reads them once
-  [lgse/strata#3566](https://github.com/lgse/strata/issues/3566) ships; until
-  then entries display in English. Never copy English in as a placeholder.
+  same language tags, such as `de` or `pt-BR`. A file can be 64 KiB, and an entry
+  can have 64 of them. Translate the entry's `name` and `description` too: Strata
+  shows them in the community list, each on one line, a name up to 256 bytes and a
+  description up to 1600. Releases up to 1.5.0 show entries in English.
+  Never copy English in as a placeholder.
+- **Plain file names.** Use letters, digits and `._+-`, not starting with `.` or
+  `_`, and no symbolic links. A
+  file can be 1 MiB. A plugin can have 128 files; an integration 32, all at its top
+  level, besides `locales/`.
 - **An id Strata doesn't bundle.** CI rejects ids that Strata ships.
 
 ## Versions
@@ -132,9 +138,10 @@ the index of whatever is on `main`.
   a change without a bump.
 - **`api_version`** says which plugin API the plugin needs. Strata hides an
   update that needs a newer API than it has, until the user updates Strata.
-- **Integrations** have no version field yet
-  ([lgse/strata#3569](https://github.com/lgse/strata/issues/3569)); Strata
-  compares file hashes to detect an update.
+- **Integrations** can set `version` in `catalog.toml`, as `MAJOR.MINOR.PATCH`
+  with an optional `-alpha.N`, `-beta.N` or `-rc.N`. Strata compares file hashes to
+  detect an update and shows the version. Once an integration has one, CI requires
+  a higher version with every change to its installed files.
 
 ## Required checks
 
@@ -154,10 +161,10 @@ luau-lsp analyze --platform=standard --definitions=/path/to/strata/types/strata.
 ```
 
 CI runs all of these. It reports type errors without failing, because Strata's
-own bundled plugins don't type-check cleanly yet. Strata will offer
-`strata plugin check` and `strata integration check`
-([lgse/strata#3567](https://github.com/lgse/strata/issues/3567)), which CI will
-switch to. If you change `scripts/`, also run
+own bundled plugins don't type-check cleanly yet. Strata releases after 1.5.0 can
+check an entry the way they load it, with `strata --check-plugin <directory>` and
+`strata --check-integration <directory>`; CI will run them once such a release is
+out. If you change `scripts/`, also run
 `python3 -m unittest discover -s scripts/tests`.
 
 ## Review

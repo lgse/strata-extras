@@ -49,7 +49,7 @@ jobs:
       - name: Check every entry
         run: python3 scripts/check_entries.py --strata .strata
 
-      - name: Require a version bump for changed plugins
+      - name: Require a version bump for changed entries
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}

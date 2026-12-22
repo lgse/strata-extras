@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -142,6 +143,92 @@ class CheckEntriesTest(unittest.TestCase):
         self.assertFalse(any("locales/de.json" in p for p in problems))
 
 
+    def test_rejects_files_strata_would_not_install(self):
+        table = json.dumps({"CSV Inspector": "x" * extras.MAX_LOCALE_BYTES})
+        many = {f"integrations/example/{n}.py": "" for n in range(extras.MAX_INTEGRATION_FILES)}
+        write(
+            self.root,
+            many
+            | {
+                "plugins/alice.csv-inspector/src/a b.luau": "return 1\n",
+                "plugins/alice.csv-inspector/big.luau": "-" * (extras.MAX_FILE_BYTES + 1),
+                "plugins/alice.csv-inspector/locales/de.json": table,
+                "integrations/example/lib/helper.py": "",
+                "integrations/example/_helpers.py": "",
+                "integrations/example/tests/_fixture.py": "",
+                "integrations/example/catalog.toml": INTEGRATION + 'version = "1.0"\nprotocol = nan\nmin_strata = 1.5\n',
+            },
+        )
+        problems = check_entries.check(self.root, set())
+        for expected in (
+            "alice.csv-inspector: src/a b.luau: use at most 200",
+            "alice.csv-inspector: big.luau: must be at most 1024 KiB",
+            "alice.csv-inspector: locales/de.json: must be at most 64 KiB",
+            "example: lib/helper.py: Strata installs no directory but locales/",
+            "example: must have at most 32 files",
+            "example: _helpers.py: a name starting with . or _ is not installed",
+            "example: catalog version must be MAJOR.MINOR.PATCH",
+            "example: catalog min_strata must be MAJOR.MINOR.PATCH",
+            "example: catalog protocol must be an integer",
+        ):
+            self.assertTrue(any(expected in p for p in problems), (expected, problems))
+
+    def test_a_final_newline_passes_no_name_or_version_rule(self):
+        write(
+            self.root,
+            {
+                "plugins/alice.csv-inspector/locales/de.json\n": "{}",
+                "integrations/example/helper\n": "",
+                "integrations/example/catalog.toml": INTEGRATION + 'version = "1.0.0\\n"\n',
+            },
+        )
+        problems = check_entries.check(self.root, set())
+        for expected in (
+            "alice.csv-inspector: locales/de.json\n: expected <language>.json",
+            "example: helper\n: use at most 200",
+            "example: catalog version must be MAJOR.MINOR.PATCH",
+        ):
+            self.assertTrue(any(expected in p for p in problems), (expected, problems))
+
+    def test_rejects_an_entry_script_strata_would_not_install(self):
+        write(
+            self.root,
+            {
+                "plugins/alice.csv-inspector/manifest.toml": PLUGIN + 'entry = "tests/main.luau"\n',
+                "plugins/alice.csv-inspector/tests/main.luau": "return {}\n",
+                "integrations/example/catalog.toml": INTEGRATION.replace('"provider.py"', '"./provider.py"'),
+            },
+        )
+        self.assertEqual(
+            check_entries.check(self.root, set()),
+            [
+                "plugins/alice.csv-inspector: entry script 'tests/main.luau' is not among the files Strata installs",
+                "integrations/example: entry './provider.py' is not among the files Strata installs",
+            ],
+        )
+
+    def test_rejects_text_strata_would_not_show(self):
+        write(
+            self.root,
+            {
+                "plugins/alice.csv-inspector/manifest.toml": PLUGIN.replace("Previews CSV files.", "Previews\\nCSV files."),
+                "plugins/alice.csv-inspector/locales/fr.json": '{"Rows": "\\ud83d"}',
+                "integrations/example/catalog.toml": INTEGRATION.replace("Sends files to Example.", "x" * 401),
+                "integrations/example/locales/de.json": json.dumps({"Example": " ", "x" * 401: "y" * 1601}),
+            },
+        )
+        problems = check_entries.check(self.root, set())
+        for expected in (
+            "alice.csv-inspector: manifest description must be one line of plain text, at most 1600 bytes",
+            "alice.csv-inspector: locales/fr.json: has text that is not valid Unicode",
+            "example: catalog description must be one line of plain text, at most 400 bytes",
+            "example: locales/de.json: the name must be one line of plain text, at most 256 bytes",
+            "example: locales/de.json: the description must be one line of plain text, at most 1600 bytes",
+        ):
+            self.assertTrue(any(expected in p for p in problems), (expected, problems))
+        self.assertEqual(len(problems), 5, problems)
+
+
 class StatusTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -185,6 +272,40 @@ class BuildIndexTest(unittest.TestCase):
         self.assertEqual(by_id["example"]["protocol"], 1)
         self.assertEqual(by_id["alice.csv-inspector"]["grants"], ["run"])
         self.assertEqual(set(by_id["alice.csv-inspector"]["files"]), {"manifest.toml", "init.luau"})
+
+
+    def test_lists_translations_maintainers_and_versions(self):
+        german = {"CSV Inspector": "CSV-Prüfer", "Previews CSV files.": " ", "Rows": "Zeilen"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write(
+                root,
+                repository(root)
+                | {
+                    "plugins/alice.csv-inspector/locales/de.json": json.dumps(german),
+                    "plugins/alice.csv-inspector/locales/fr.json": json.dumps({"CSV Inspector": "Inspecteur\u202fCSV"}),
+                    "plugins/alice.csv-inspector/manifest.toml": PLUGIN + 'maintainer = "mallory"\n',
+                    "integrations/example/catalog.toml": INTEGRATION + 'version = "1.2.0"\n',
+                },
+            )
+            index = build_index.build(root, "0" * 40)
+        by_id = {entry["id"]: entry for entry in index["entries"]}
+        plugin, integration = by_id["alice.csv-inspector"], by_id["example"]
+        self.assertEqual(plugin["translations"], {"de": {"name": "CSV-Prüfer"}, "fr": {"name": "Inspecteur\u202fCSV"}})
+        self.assertEqual((plugin["maintainer"], integration["maintainer"]), ("alice", "bob"))
+        self.assertEqual(integration["version"], "1.2.0")
+
+    def test_writes_no_index_strata_cannot_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write(root, repository(root))
+            index = build_index.build(root, "0" * 40)
+            self.assertEqual(json.loads(build_index.encode(index)), index)
+            with mock.patch.object(extras, "MAX_INDEX_BYTES", 100), self.assertRaisesRegex(ValueError, "MiB"):
+                build_index.encode(index)
+            write(root, {"plugins/alice.csv-inspector/manifest.toml": PLUGIN + "min_strata = nan\n"})
+            with self.assertRaisesRegex(ValueError, "nan"):
+                build_index.encode(build_index.build(root, "0" * 40))
 
 
 class ReviewGateTest(unittest.TestCase):
@@ -300,10 +421,22 @@ class CheckVersionsTest(ReviewGateTest):
         head = self.change({"plugins/alice.csv-inspector/locales/de.json": "{}"})
         self.assertEqual(len(self.problems(head)), 1)
 
+    def test_a_versioned_integration_needs_a_bump_and_keeps_its_version(self):
+        catalog = "integrations/example/catalog.toml"
+        base = self.change({catalog: INTEGRATION + 'version = "1.0.0"\n'})
+        self.assertEqual(self.problems(base), [], "adding a version")
+        changed = {"integrations/example/provider.py": "print(1)\n"}
+        (problem,) = check_versions.problems(base, self.change(changed))
+        self.assertIn("raise version above 1.0.0", problem)
+        (problem,) = check_versions.problems(base, self.change({catalog: INTEGRATION}))
+        self.assertIn("keep the version, which was 1.0.0", problem)
+
     def test_semver_precedence(self):
         ordered = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1", "1.10.0"]
         keys = [check_versions.parse(version) for version in ordered]
         self.assertEqual(keys, sorted(keys))
+        for refused in ("1.0.0\n", "1.0.0-rc..1", "1.0.0-01", "1.0.0-"):
+            self.assertIsNone(check_versions.parse(refused), refused)
         self.assertIsNone(check_versions.parse("1.0"))
         self.assertIsNone(check_versions.parse("01.0.0"))
 

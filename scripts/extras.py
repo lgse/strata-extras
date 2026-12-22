@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Shared rules for the entries in this repository.
 
-The authoritative validation lives in Strata itself. Until `strata plugin check`
-and `strata integration check` exist (lgse/strata#3567), these checks cover the
-repository's own policy plus the manifest rules most likely to be broken.
+The authoritative validation lives in Strata itself: `strata --check-plugin` and
+`strata --check-integration` (lgse/strata#3567). Until a release has them, these
+checks cover the repository's own policy plus the rules most likely to be broken.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 import tomllib
+import unicodedata
 
 PLUGINS = "plugins"
 INTEGRATIONS = "integrations"
@@ -19,19 +20,40 @@ INTEGRATIONS = "integrations"
 # Strata raises CURRENT_PLUGIN_API_VERSION.
 MAX_PLUGIN_API_VERSION = 3
 
+# The patterns here end in `\Z`: `$` would let a final newline through.
+
 # `<author>.<name>`: lowercase, one dot. Strata accepts more, but a fixed shape
 # keeps ids unique per author and leaves `strata.` to first-party plugins.
-PLUGIN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$")
+PLUGIN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
 RESERVED_PLUGIN_NAMESPACES = {"strata"}
 
 # Strata's provider slug (ASCII alphanumerics and `-`, at most 64 bytes),
 # narrowed to lowercase.
-INTEGRATION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+INTEGRATION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 INTEGRATION_CATEGORIES = {"cloud", "devices", "version-control", "other"}
+INTEGRATION_VERSION = re.compile(r"^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}(-(alpha|beta|rc)\.(0|[1-9]\d*))?\Z")
 # Strata writes these into an installed integration itself.
 INTEGRATION_RESERVED_FILES = {"provider.json", "catalog-install.json", "disabled"}
 
-LOCALE_FILE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?\.json$")
+LOCALE_FILE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?\.json\Z")
+
+# Strata refuses an entry whose installed files break these.
+FILE_NAME = re.compile(r"^[A-Za-z0-9_+-][A-Za-z0-9._+-]*\Z")
+MAX_PATH_BYTES = 200
+MAX_INTEGRATION_NAME_BYTES = 64
+MAX_FILE_BYTES = 1024 * 1024
+MAX_ENTRY_BYTES = 16 * MAX_FILE_BYTES
+MAX_PLUGIN_FILES = 128
+MAX_INTEGRATION_FILES = 32  # besides locales/
+MAX_LOCALE_FILES = 64
+MAX_LOCALE_BYTES = 64 * 1024
+# Strata reads no index longer than this.
+MAX_INDEX_BYTES = 8 * 1024 * 1024
+
+# Past these, Strata's community list leaves the entry out, or shows a translation in English.
+MAX_LISTED_BYTES = {"name": 256, "description": 1600}
+# Past these, or with a translation past those above, Strata refuses to install an integration.
+MAX_INTEGRATION_BYTES = {"name": 64, "description": 400}
 
 # Files that document or test an entry but are not installed.
 NOT_INSTALLED_FILES = {"README.md"}
@@ -66,6 +88,17 @@ def installed(relative: str) -> bool:
     if relative in NOT_INSTALLED_FILES or first in NOT_INSTALLED_DIRECTORIES:
         return False
     return not any(part.startswith((".", "_")) for part in relative.split("/"))
+
+
+def plain_text(text: object, limit: int) -> bool:
+    """Whether Strata shows `text`: not blank, no control characters, at most `limit` bytes."""
+    if not isinstance(text, str) or not text.strip():
+        return False
+    try:
+        size = len(text.encode())
+    except UnicodeEncodeError:  # half a surrogate pair, which JSON can spell
+        return False
+    return size <= limit and not any(unicodedata.category(character) == "Cc" for character in text)
 
 
 def parse_toml(text: str) -> dict:

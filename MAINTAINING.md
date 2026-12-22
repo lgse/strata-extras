@@ -2,12 +2,11 @@
 
 ## Repository settings
 
-- **Label:** create `core-approved`.
 - **Core maintainers:** list them, one login per line, in
   `.github/core-maintainers`. `review-gate` accepts the label only from them.
   Anyone with triage access can add labels, so the list, not repository access,
   is what counts.
-- **Labels:** the type labels `pr-policy.yml` applies (`feature`, `fix`,
+- **Labels:** `core-approved`, and the type labels `pr-policy.yml` applies (`feature`, `fix`,
   `performance`, `documentation`, `refactor`, `testing`, `build`, `ci`, `chore`,
   `deps`, `breaking`), which group the release notes.
 - **Branch protection on `main`:** require a pull request, and require the
@@ -15,14 +14,13 @@
   `Metadata policy` and `Visual evidence`.
   Leave **Require review from Code Owners** off: maintainers can't approve their
   own pull requests, and `review-gate` already applies the policy in
-  CONTRIBUTING.md. Allow merging only by core maintainers.
-- **Actions:** `review-gate` and `pr-policy` run on `pull_request_target`, so it can remove
-  labels on pull requests from forks. It runs the base branch's scripts and only
+  CONTRIBUTING.md. Leave **Require approval of the most recent reviewable push**
+  off for the same reason: `review-gate` withdraws `core-approved` after a push.
+  Allow merging only by core maintainers.
+- **Actions:** `review-gate` and `pr-policy` run on `pull_request_target`, so they can
+  change labels on pull requests from forks. `review-gate` runs the base branch's scripts and only
   reads the pull request with git. Review any change to
   `.github/workflows/review-gate.yml` or `scripts/` with that in mind.
-
-Check once, on a test pull request from a fork, that `review-gate` appears among
-the pull request's checks and blocks merging until it passes.
 
 ## Releasing
 
@@ -37,4 +35,12 @@ workflow by hand to release sooner.
 `.github/workflows/ci.yml` pins Luau, luau-lsp and their SHA-256 checksums, and
 the oldest Strata tag whose plugin types entries may rely on
 (`STRATA_TYPES_REF`). Raise `MAX_PLUGIN_API_VERSION` in `scripts/extras.py`
-when Strata raises its plugin API version.
+when Strata raises its plugin API version, and keep the file limits there equal to
+Strata's.
+
+When a Strata release has `--check-plugin` and `--check-integration`, run them in
+`ci.yml` from that release's binary, with its SHA-256 pinned like the other tools.
+What they print includes text from the pull request, which GitHub would read as
+workflow commands, so print it between `::stop-commands::<random token>` and
+`::<random token>::`. Run `--load`, which executes the plugin, only in a job
+without secrets or write access.
