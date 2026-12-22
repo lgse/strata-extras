@@ -29,6 +29,20 @@ def test_files(plugin: Path) -> list[Path]:
     return sorted((plugin / "tests").glob("test_*.luau"))
 
 
+def entry_script(plugin: Path, entry: object) -> Path | None:
+    """The manifest's entry script, if it is a file of the plugin's own.
+
+    A pull request writes the manifest: a path leading out of the plugin would move
+    some other file of this machine into the copy, which is then deleted.
+    """
+    if not isinstance(entry, str):
+        return None
+    script = plugin / entry
+    if script.is_symlink() or not script.is_file():
+        return None
+    return script if script.resolve().is_relative_to(plugin.resolve()) else None
+
+
 def run_plugin(plugin: Path, luau: str) -> bool:
     manifest = tomllib.loads((plugin / "manifest.toml").read_text())
     entry = manifest.get("entry", "init.luau")
@@ -39,7 +53,11 @@ def run_plugin(plugin: Path, luau: str) -> bool:
     with tempfile.TemporaryDirectory() as temporary:
         copy = Path(temporary) / "plugin"
         shutil.copytree(plugin, copy, symlinks=True)
-        (copy / entry).rename(copy / ENTRY)
+        script = entry_script(copy, entry)
+        if script is None:
+            print(f"{plugin.name}: entry script {entry!r} is not a file of the plugin", file=sys.stderr)
+            return False
+        script.rename(copy / ENTRY)
         for test in test_files(plugin):
             print(f"== {plugin.name}: {test.name}", flush=True)
             try:
