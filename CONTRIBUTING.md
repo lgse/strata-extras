@@ -70,8 +70,9 @@ or translations are exempt.
 
 For integrations, show the menu items or **Send to…** entries when they change.
 
-Upload media through the GitHub editor; do not commit screenshots or videos to
-the repository. If someone else must upload them, mark the section `pending`.
+Upload media through the GitHub editor or with
+`gh pr create`/`gh pr edit --attach <file>`; do not commit screenshots or videos to
+the repository.
 
 ## Adding a plugin
 

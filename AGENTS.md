@@ -115,7 +115,22 @@ pull request text into a shell command; pass it through `env`.
   expected result, and linked issue. Do not list checks CI already runs.
 - **A PR that changes a plugin must show it working.** The `Visual evidence`
   check fails until the Visual evidence section holds screenshots or a short
-  video of the plugin in Strata. Agents cannot upload PR media attachments: mark
-  the section `pending` (owner upload) and describe what to capture; the check
-  stays red until the owner adds it. For other changes, write `N/A`. Never
-  commit screenshots, logs, capture scripts, or PR-specific reports to the repo.
+  video of the plugin in Strata. Always capture and attach them yourself. Never
+  leave the section `pending` or ask the owner to capture or upload them.
+  - Run Strata with `./scripts/qa-drive.sh` from a checkout of
+    [lgse/strata](https://github.com/lgse/strata). It keeps the app in a container
+    with a configuration of its own: copy the plugin to
+    `$XDG_CONFIG_HOME/strata/plugins/` there, `restart` with
+    `--pref plugins_enabled=true`, turn the plugin on in Settings, and use
+    `screenshot`. Use a short video when motion matters.
+  - Use made-up data, such as invented device names. Look at each capture and
+    check that the plugin made what it shows, not Strata's own preview.
+  - Reference the files in the section, as in `![What it shows](./preview.png)`,
+    and upload them with
+    `gh pr create`/`gh pr edit --body-file <file> --attach ./preview.png`. `gh`
+    replaces the reference with the uploaded file's link. Update `gh` if it has
+    no `--attach`.
+  - Capture again when a later commit changes what they show.
+- Attach captures the same way when an integration's menu items change. Write
+  `N/A` only when nothing visible changes. Never commit screenshots, logs,
+  capture scripts, or PR-specific reports to the repo.
