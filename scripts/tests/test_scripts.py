@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ import build_index  # noqa: E402
 import check_entries  # noqa: E402
 import check_versions  # noqa: E402
 import extras  # noqa: E402
+import plugin_tests  # noqa: E402
 import review_gate  # noqa: E402
 
 PLUGIN = """id = "alice.csv-inspector"
@@ -121,6 +123,12 @@ class CheckEntriesTest(unittest.TestCase):
         write(self.root, moved)
         problems = check_entries.check(self.root, {"localsend"})
         self.assertFalse(any("Strata bundles" in p for p in problems), problems)
+
+    def test_a_plugin_that_moved_here_keeps_its_strata_id(self):
+        moved = "strata.farbfeld-preview"
+        write(self.root, {f"plugins/{moved}/manifest.toml": PLUGIN.replace("alice.csv-inspector", moved)})
+        problems = check_entries.check(self.root, {moved})
+        self.assertFalse(any("namespace" in p or "Strata bundles" in p for p in problems), problems)
 
     def test_rejects_mismatched_id_and_shipped_registration(self):
         write(
@@ -445,6 +453,52 @@ class CheckVersionsTest(ReviewGateTest):
             self.assertIsNone(check_versions.parse(refused), refused)
         self.assertIsNone(check_versions.parse("1.0"))
         self.assertIsNone(check_versions.parse("01.0.0"))
+
+
+# Stands in for `luau`: a test passes when the entry script has the name the tests
+# require and the test itself does not say "fail".
+INTERPRETER = """#!/bin/sh
+[ -f "$(dirname "$1")/../entry.luau" ] && ! grep -q fail "$1"
+"""
+
+
+class PluginTestsTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.plugin = "plugins/alice.csv-inspector"
+        files = {
+            "luau": INTERPRETER,
+            f"{self.plugin}/manifest.toml": PLUGIN,
+            f"{self.plugin}/init.luau": "return {}\n",
+            f"{self.plugin}/tests/test_first.luau": "",
+        }
+        write(self.root, files)
+        (self.root / "luau").chmod(0o755)
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def run_tests(self) -> int:
+        arguments = ["--root", str(self.root / "plugins"), "--luau", str(self.root / "luau")]
+        with open(os.devnull, "w") as quiet, redirect_stdout(quiet), redirect_stderr(quiet):
+            return plugin_tests.main(arguments)
+
+    def test_passes_when_every_test_passes(self):
+        self.assertEqual(self.run_tests(), 0)
+
+    def test_one_failing_test_fails_the_run(self):
+        tests = f"{self.plugin}/tests"
+        write(self.root, {f"{tests}/test_another.luau": "fail", f"{tests}/test_last.luau": ""})
+        self.assertEqual(self.run_tests(), 1)
+
+    def test_refuses_an_entry_script_outside_the_plugin(self):
+        outside = self.root / "outside.luau"
+        outside.write_text("return {}\n")
+        for entry in (str(outside), "../../outside.luau"):
+            write(self.root, {f"{self.plugin}/manifest.toml": PLUGIN + f'entry = "{entry}"\n'})
+            self.assertEqual(self.run_tests(), 1, entry)
+            self.assertTrue(outside.is_file(), entry)
 
 
 if __name__ == "__main__":

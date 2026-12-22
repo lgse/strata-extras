@@ -11,7 +11,7 @@ You need:
 
 - [Strata](https://github.com/lgse/strata) 1.5 or later, to try your entry.
 - Python 3.11 or later, for the repository checks and integration tests.
-- For plugins, [Luau](https://github.com/luau-lang/luau/releases) (`luau-compile`)
+- For plugins, [Luau](https://github.com/luau-lang/luau/releases) (`luau` and `luau-compile`)
   and optionally [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp/releases)
   for type checking, plus a checkout of the Strata repository for
   `types/strata.d.luau`.
@@ -81,7 +81,8 @@ the repository. If someone else must upload them, mark the section `pending`.
    are good examples.
 2. Create `plugins/<author>.<name>/`, where `<author>` is your GitHub login or
    another name you own, lowercase, such as `plugins/alice.csv-inspector/`. The
-   manifest `id` must match the directory. `strata.` is reserved.
+   manifest `id` must match the directory. `strata.` is
+   reserved for plugins that came with Strata.
 3. A plugin holds `manifest.toml`, `.luau` modules, `README.md`, optionally
    `LICENSE`, `locales/` and `tests/`. Nothing else is installed or allowed.
 4. Ask for the least you need. Every capability, program, mount scope, socket
@@ -111,7 +112,11 @@ the repository. If someone else must upload them, mark the section `pending`.
   `/plugins/<id>/ @you`. An integration's `maintainer` must be on its line.
 - **Tests** under `tests/`. Integration tests run with
   `python3 scripts/integration_tests.py`; list Ubuntu packages they need in
-  `tests/apt-packages.txt`.
+  `tests/apt-packages.txt`. Plugin tests are `tests/test_*.luau` files that load
+  the plugin with `require("../entry")` and give it stand-ins for the parts of
+  Strata it uses, as
+  [`strata.farbfeld-preview`](plugins/strata.farbfeld-preview/tests/test_preview.luau)
+  does. They run with `python3 scripts/plugin_tests.py`, which needs `luau`.
 - **Translations** are optional. English is the default. Add `locales/<lang>.json`
   mapping each English string to its translation, in the same format as Strata's
   [data/locales](https://github.com/lgse/strata/tree/main/data/locales); use the
@@ -124,7 +129,8 @@ the repository. If someone else must upload them, mark the section `pending`.
   `_`, and no symbolic links. A
   file can be 1 MiB. A plugin can have 128 files; an integration 32, all at its top
   level, besides `locales/`.
-- **An id Strata doesn't bundle.** CI rejects ids that Strata ships.
+- **An id Strata doesn't bundle.** CI rejects ids that Strata ships,
+  except those of the four entries that moved here from it.
 
 ## Versions
 
@@ -152,6 +158,7 @@ python3 scripts/check_entries.py                       # this repository's rules
 python3 scripts/check_entries.py --strata ../strata    # also reject bundled ids
 python3 scripts/check_versions.py --base origin/main   # version bumps
 python3 scripts/integration_tests.py                   # integration tests
+python3 scripts/plugin_tests.py                        # plugin tests
 ```
 
 For plugins, check syntax with `luau-compile --null`, and types with:

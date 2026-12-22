@@ -4,7 +4,7 @@ Community [plugins](https://github.com/lgse/strata/tree/main/docs/plugins) and
 [integrations](https://github.com/lgse/strata/blob/main/integrations/README.md) for
 [Strata](https://github.com/lgse/strata), the keyboard-first file manager.
 
-Strata bundles a few of each. This repository holds the rest, so they can be
+Strata bundles a few plugins. This repository holds the rest, so they can be
 added, fixed and released without waiting for a Strata release.
 
 | | What it is | Runs as |

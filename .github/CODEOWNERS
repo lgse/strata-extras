@@ -13,6 +13,8 @@
 
 /integrations/kdeconnect/ @HopelessBhai @l0gicgate
 /integrations/localsend/ @l0gicgate
+/plugins/strata.farbfeld-preview/ @l0gicgate
+/plugins/strata.tailscale-sftp/ @l0gicgate
 
 # Repository files: core maintainers only. Keep these last so they win.
 /.github/ @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht
