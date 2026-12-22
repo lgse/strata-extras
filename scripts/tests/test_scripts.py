@@ -166,6 +166,26 @@ class CheckEntriesTest(unittest.TestCase):
             "example: catalog version must be MAJOR.MINOR.PATCH",
         ):
             self.assertTrue(any(expected in p for p in problems), (expected, problems))
+    def test_rejects_text_strata_would_not_show(self):
+        write(
+            self.root,
+            {
+                "plugins/alice.csv-inspector/manifest.toml": PLUGIN.replace("Previews CSV files.", "Previews\\nCSV files."),
+                "plugins/alice.csv-inspector/locales/fr.json": '{"Rows": "\\ud83d"}',
+                "integrations/example/catalog.toml": INTEGRATION.replace("Sends files to Example.", "x" * 401),
+                "integrations/example/locales/de.json": json.dumps({"Example": " ", "x" * 401: "y" * 1601}),
+            },
+        )
+        problems = check_entries.check(self.root, set())
+        for expected in (
+            "alice.csv-inspector: manifest description must be one line of plain text, at most 1600 bytes",
+            "alice.csv-inspector: locales/fr.json: has text that is not valid Unicode",
+            "example: catalog description must be one line of plain text, at most 400 bytes",
+            "example: locales/de.json: the name must be one line of plain text, at most 256 bytes",
+            "example: locales/de.json: the description must be one line of plain text, at most 1600 bytes",
+        ):
+            self.assertTrue(any(expected in p for p in problems), (expected, problems))
+        self.assertEqual(len(problems), 5, problems)
 
 
 class StatusTest(unittest.TestCase):

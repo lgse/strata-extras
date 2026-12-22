@@ -14,7 +14,6 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-import unicodedata
 
 import extras
 from check_entries import entries
@@ -38,10 +37,10 @@ def translations(manifest: dict, directory: Path) -> dict[str, dict[str, str]]:
     for path in sorted((directory / "locales").glob("*.json")):
         table = json.loads(path.read_text())
         texts = {}
-        for field, limit in extras.MAX_TRANSLATED_BYTES.items():
-            text = table.get(manifest.get(field), "")
-            plain = not any(unicodedata.category(character) == "Cc" for character in text)
-            if text.strip() and plain and len(text.encode()) <= limit:
+        for field, limit in extras.MAX_LISTED_BYTES.items():
+            english = manifest.get(field)
+            text = table.get(english) if isinstance(english, str) else None
+            if extras.plain_text(text, limit):
                 texts[field] = text
         if texts:
             found[path.stem] = texts

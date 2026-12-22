@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 import tomllib
+import unicodedata
 
 PLUGINS = "plugins"
 INTEGRATIONS = "integrations"
@@ -45,8 +46,10 @@ MAX_INTEGRATION_FILES = 32  # besides locales/
 MAX_LOCALE_FILES = 64
 MAX_LOCALE_BYTES = 64 * 1024
 
-# Strata falls back to English for a longer translation in its community list.
-MAX_TRANSLATED_BYTES = {"name": 256, "description": 1600}
+# Past these, Strata's community list leaves the entry out, or shows a translation in English.
+MAX_LISTED_BYTES = {"name": 256, "description": 1600}
+# Past these, or with a translation past those above, Strata refuses to install an integration.
+MAX_INTEGRATION_BYTES = {"name": 64, "description": 400}
 
 # Files that document or test an entry but are not installed.
 NOT_INSTALLED_FILES = {"README.md"}
@@ -81,6 +84,17 @@ def installed(relative: str) -> bool:
     if relative in NOT_INSTALLED_FILES or first in NOT_INSTALLED_DIRECTORIES:
         return False
     return not any(part.startswith((".", "_")) for part in relative.split("/"))
+
+
+def plain_text(text: object, limit: int) -> bool:
+    """Whether Strata shows `text`: not blank, no control characters, at most `limit` bytes."""
+    if not isinstance(text, str) or not text.strip():
+        return False
+    try:
+        size = len(text.encode())
+    except UnicodeEncodeError:  # half a surrogate pair, which JSON can spell
+        return False
+    return size <= limit and not any(unicodedata.category(character) == "Cc" for character in text)
 
 
 def parse_toml(text: str) -> dict:

@@ -115,6 +115,37 @@ def check_common(entry: Entry, directory: Path, owners: dict[str, list[str]], re
                 isinstance(key, str) and isinstance(value, str) for key, value in table.items()
             ):
                 problems.append(f"locales/{path.name}: must map English text to translated text")
+                continue
+            try:
+                "".join(key + value for key, value in table.items()).encode()
+            except UnicodeEncodeError:
+                problems.append(f"locales/{path.name}: has text that is not valid Unicode")
+    return problems
+
+
+def check_text(
+    label: str, manifest: dict, directory: Path, limits: dict[str, int], optional: str = ""
+) -> list[str]:
+    """The name and description, and their translations, as Strata's community list shows them."""
+    problems = []
+    for field, limit in limits.items():
+        if field == optional and manifest.get(field, "") == "":
+            continue
+        if not extras.plain_text(manifest.get(field), limit):
+            problems.append(f"{label} {field} must be one line of plain text, at most {limit} bytes")
+    for path in sorted((directory / "locales").glob("*.json")):
+        try:
+            table = json.loads(path.read_text())
+        except (ValueError, UnicodeDecodeError):
+            continue  # check_common reports it
+        for field, limit in extras.MAX_LISTED_BYTES.items():
+            english = manifest.get(field)
+            if not isinstance(table, dict) or not isinstance(english, str) or english not in table:
+                continue
+            if not extras.plain_text(table[english], limit):
+                problems.append(
+                    f"locales/{path.name}: the {field} must be one line of plain text, at most {limit} bytes"
+                )
     return problems
 
 
@@ -132,9 +163,9 @@ def check_plugin(entry: Entry, directory: Path) -> list[str]:
         return [*problems, f"manifest.toml: {error}"]
     if manifest.get("id") != entry.id:
         problems.append(f"manifest id {manifest.get('id')!r} must match the directory name")
-    for key in ("name", "version"):
-        if not isinstance(manifest.get(key), str) or not manifest[key].strip():
-            problems.append(f"manifest {key} must be a non-empty string")
+    if not isinstance(manifest.get("version"), str) or not manifest["version"].strip():
+        problems.append("manifest version must be a non-empty string")
+    problems += check_text("manifest", manifest, directory, extras.MAX_LISTED_BYTES, optional="description")
     if isinstance(manifest.get("version"), str) and parse_version(manifest["version"]) is None:
         problems.append("manifest version must be MAJOR.MINOR.PATCH, optionally with a -prerelease")
     api_version = manifest.get("api_version")
@@ -177,10 +208,8 @@ def check_integration(entry: Entry, directory: Path, owners: dict[str, list[str]
         problems.append("catalog schema_version must be 1")
     if catalog.get("id") != entry.id:
         problems.append(f"catalog id {catalog.get('id')!r} must match the directory name")
-    name = catalog.get("name")
-    if not isinstance(name, str) or not name.strip() or len(name.encode()) > 64:
-        problems.append("catalog name must be non-empty and at most 64 bytes")
-    for key in ("description", "maintainer", "runtime", "entry"):
+    problems += check_text("catalog", catalog, directory, extras.MAX_INTEGRATION_BYTES)
+    for key in ("maintainer", "runtime", "entry"):
         if not isinstance(catalog.get(key), str) or not catalog[key].strip():
             problems.append(f"catalog {key} must be a non-empty string")
     if catalog.get("category") not in extras.INTEGRATION_CATEGORIES:
