@@ -56,6 +56,34 @@ def files(directory: Path) -> list[str]:
     )
 
 
+def check_files(entry: Entry, directory: Path) -> list[str]:
+    """The names, sizes and counts Strata accepts for the files it installs."""
+    problems = []
+    installed = [relative for relative in files(directory) if extras.installed(relative)]
+    sizes = {relative: (directory / relative).lstat().st_size for relative in installed}
+    for relative, size in sizes.items():
+        if len(relative) > extras.MAX_PATH_BYTES or not all(map(extras.FILE_NAME.match, relative.split("/"))):
+            problems.append(f"{relative}: use at most {extras.MAX_PATH_BYTES} letters, digits and ._+- in a path")
+        limit = extras.MAX_LOCALE_BYTES if relative.startswith("locales/") else extras.MAX_FILE_BYTES
+        if size > limit:
+            problems.append(f"{relative}: must be at most {limit // 1024} KiB")
+        if entry.kind == INTEGRATIONS and not relative.startswith("locales/"):
+            if "/" in relative:
+                problems.append(f"{relative}: Strata installs no directory but locales/")
+            elif len(relative) > extras.MAX_INTEGRATION_NAME_BYTES:
+                problems.append(f"{relative}: the name must be at most {extras.MAX_INTEGRATION_NAME_BYTES} characters")
+    locales = sum(relative.startswith("locales/") for relative in installed)
+    if locales > extras.MAX_LOCALE_FILES:
+        problems.append(f"locales/ must hold at most {extras.MAX_LOCALE_FILES} files")
+    if entry.kind == PLUGINS and len(installed) > extras.MAX_PLUGIN_FILES:
+        problems.append(f"must have at most {extras.MAX_PLUGIN_FILES} files, not counting README.md and tests/")
+    if entry.kind == INTEGRATIONS and len(installed) - locales > extras.MAX_INTEGRATION_FILES:
+        problems.append(f"must have at most {extras.MAX_INTEGRATION_FILES} files besides README.md, locales/ and tests/")
+    if sum(sizes.values()) > extras.MAX_ENTRY_BYTES:
+        problems.append(f"must be at most {extras.MAX_ENTRY_BYTES // 1024 // 1024} MiB")
+    return problems
+
+
 def check_common(entry: Entry, directory: Path, owners: dict[str, list[str]], reserved: set[str]) -> list[str]:
     problems = []
     if not directory.is_dir() or directory.is_symlink():
@@ -63,6 +91,7 @@ def check_common(entry: Entry, directory: Path, owners: dict[str, list[str]], re
     for relative in files(directory):
         if (directory / relative).is_symlink():
             problems.append(f"{relative}: symlinks are not allowed")
+    problems += check_files(entry, directory)
     if not (directory / "README.md").is_file():
         problems.append("README.md is missing")
     if not extras.entry_owners(owners, entry):
@@ -70,7 +99,9 @@ def check_common(entry: Entry, directory: Path, owners: dict[str, list[str]], re
     if entry.id in reserved:
         problems.append("Strata bundles an entry with this id")
     locales = directory / "locales"
-    if locales.exists():
+    if locales.exists() and not locales.is_dir():
+        problems.append("locales must be a directory")
+    elif locales.exists():
         for path in sorted(locales.iterdir()):
             if not extras.LOCALE_FILE.match(path.name):
                 problems.append(f"locales/{path.name}: expected <language>.json, such as de.json or pt-BR.json")
@@ -154,6 +185,8 @@ def check_integration(entry: Entry, directory: Path, owners: dict[str, list[str]
             problems.append(f"catalog {key} must be a non-empty string")
     if catalog.get("category") not in extras.INTEGRATION_CATEGORIES:
         problems.append(f"catalog category must be one of {', '.join(sorted(extras.INTEGRATION_CATEGORIES))}")
+    if "version" in catalog and not extras.INTEGRATION_VERSION.match(str(catalog["version"])):
+        problems.append("catalog version must be MAJOR.MINOR.PATCH, optionally with -alpha.N, -beta.N or -rc.N")
     runtime = catalog.get("runtime")
     if isinstance(runtime, str) and "/" in runtime:
         problems.append("catalog runtime is an interpreter name, not a path")

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Shared rules for the entries in this repository.
 
-The authoritative validation lives in Strata itself. Until `strata plugin check`
-and `strata integration check` exist (lgse/strata#3567), these checks cover the
-repository's own policy plus the manifest rules most likely to be broken.
+The authoritative validation lives in Strata itself: `strata --check-plugin` and
+`strata --check-integration` (lgse/strata#3567). Until a release has them, these
+checks cover the repository's own policy plus the rules most likely to be broken.
 """
 
 from __future__ import annotations
@@ -28,10 +28,25 @@ RESERVED_PLUGIN_NAMESPACES = {"strata"}
 # narrowed to lowercase.
 INTEGRATION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 INTEGRATION_CATEGORIES = {"cloud", "devices", "version-control", "other"}
+INTEGRATION_VERSION = re.compile(r"^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}(-(alpha|beta|rc)\.(0|[1-9]\d*))?$")
 # Strata writes these into an installed integration itself.
 INTEGRATION_RESERVED_FILES = {"provider.json", "catalog-install.json", "disabled"}
 
 LOCALE_FILE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?\.json$")
+
+# Strata refuses an entry whose installed files break these.
+FILE_NAME = re.compile(r"^[A-Za-z0-9_+-][A-Za-z0-9._+-]*$")
+MAX_PATH_BYTES = 200
+MAX_INTEGRATION_NAME_BYTES = 64
+MAX_FILE_BYTES = 1024 * 1024
+MAX_ENTRY_BYTES = 16 * MAX_FILE_BYTES
+MAX_PLUGIN_FILES = 128
+MAX_INTEGRATION_FILES = 32  # besides locales/
+MAX_LOCALE_FILES = 64
+MAX_LOCALE_BYTES = 64 * 1024
+
+# Strata falls back to English for a longer translation in its community list.
+MAX_TRANSLATED_BYTES = {"name": 256, "description": 1600}
 
 # Files that document or test an entry but are not installed.
 NOT_INSTALLED_FILES = {"README.md"}

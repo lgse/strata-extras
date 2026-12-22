@@ -142,6 +142,32 @@ class CheckEntriesTest(unittest.TestCase):
         self.assertFalse(any("locales/de.json" in p for p in problems))
 
 
+    def test_rejects_files_strata_would_not_install(self):
+        table = json.dumps({"CSV Inspector": "x" * extras.MAX_LOCALE_BYTES})
+        many = {f"integrations/example/{n}.py": "" for n in range(extras.MAX_INTEGRATION_FILES)}
+        write(
+            self.root,
+            many
+            | {
+                "plugins/alice.csv-inspector/src/a b.luau": "return 1\n",
+                "plugins/alice.csv-inspector/big.luau": "-" * (extras.MAX_FILE_BYTES + 1),
+                "plugins/alice.csv-inspector/locales/de.json": table,
+                "integrations/example/lib/helper.py": "",
+                "integrations/example/catalog.toml": INTEGRATION + 'version = "1.0"\n',
+            },
+        )
+        problems = check_entries.check(self.root, set())
+        for expected in (
+            "alice.csv-inspector: src/a b.luau: use at most 200",
+            "alice.csv-inspector: big.luau: must be at most 1024 KiB",
+            "alice.csv-inspector: locales/de.json: must be at most 64 KiB",
+            "example: lib/helper.py: Strata installs no directory but locales/",
+            "example: must have at most 32 files",
+            "example: catalog version must be MAJOR.MINOR.PATCH",
+        ):
+            self.assertTrue(any(expected in p for p in problems), (expected, problems))
+
+
 class StatusTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -185,6 +211,27 @@ class BuildIndexTest(unittest.TestCase):
         self.assertEqual(by_id["example"]["protocol"], 1)
         self.assertEqual(by_id["alice.csv-inspector"]["grants"], ["run"])
         self.assertEqual(set(by_id["alice.csv-inspector"]["files"]), {"manifest.toml", "init.luau"})
+
+
+    def test_lists_translations_maintainers_and_versions(self):
+        german = {"CSV Inspector": "CSV-Prüfer", "Previews CSV files.": " ", "Rows": "Zeilen"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write(
+                root,
+                repository(root)
+                | {
+                    "plugins/alice.csv-inspector/locales/de.json": json.dumps(german),
+                    "plugins/alice.csv-inspector/locales/fr.json": json.dumps({"CSV Inspector": "Inspecteur\u202fCSV"}),
+                    "integrations/example/catalog.toml": INTEGRATION + 'version = "1.2.0"\n',
+                },
+            )
+            index = build_index.build(root, "0" * 40)
+        by_id = {entry["id"]: entry for entry in index["entries"]}
+        plugin, integration = by_id["alice.csv-inspector"], by_id["example"]
+        self.assertEqual(plugin["translations"], {"de": {"name": "CSV-Prüfer"}, "fr": {"name": "Inspecteur\u202fCSV"}})
+        self.assertEqual((plugin["maintainer"], integration["maintainer"]), ("alice", "bob"))
+        self.assertEqual(integration["version"], "1.2.0")
 
 
 class ReviewGateTest(unittest.TestCase):
@@ -299,6 +346,16 @@ class CheckVersionsTest(ReviewGateTest):
         self.assertEqual(self.problems(head), [])
         head = self.change({"plugins/alice.csv-inspector/locales/de.json": "{}"})
         self.assertEqual(len(self.problems(head)), 1)
+
+    def test_a_versioned_integration_needs_a_bump_and_keeps_its_version(self):
+        catalog = "integrations/example/catalog.toml"
+        base = self.change({catalog: INTEGRATION + 'version = "1.0.0"\n'})
+        self.assertEqual(self.problems(base), [], "adding a version")
+        changed = {"integrations/example/provider.py": "print(1)\n"}
+        (problem,) = check_versions.problems(base, self.change(changed))
+        self.assertIn("raise version above 1.0.0", problem)
+        (problem,) = check_versions.problems(base, self.change({catalog: INTEGRATION}))
+        self.assertIn("keep the version, which was 1.0.0", problem)
 
     def test_semver_precedence(self):
         ordered = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1", "1.10.0"]

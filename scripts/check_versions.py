@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Require a higher version for every plugin whose installed files change.
+"""Require a higher version for every entry whose installed files change.
 
 Strata compares the version in the index with the installed one to offer an
 update, so a change that keeps the old version would never reach users.
-Integrations have no version field yet (lgse/strata#3569); their file hashes
-identify a release until then.
+An integration may leave its version out: Strata compares its file hashes, and
+the version only tells users what they get.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 import extras
-from extras import PLUGINS
+from extras import INTEGRATIONS
 
 VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$")
 
@@ -60,22 +60,26 @@ def problems(base: str, head: str) -> list[str]:
     output = git("diff", "--name-only", "--no-renames", "-z", merge_base, head)
     for path in filter(None, output.split("\0")):
         entry = extras.entry_of(path)
-        if entry is None or entry.kind != PLUGINS:
+        if entry is None:
             continue
         relative = path.split("/", 2)[2]
         changed[entry] = changed.get(entry, False) or extras.installed(relative)
     found = []
     for entry, installed_files_changed in changed.items():
-        manifest = show(head, f"{entry.path}/manifest.toml")
+        manifest = show(head, f"{entry.path}/{entry.manifest}")
         if manifest is None:
             continue  # removed
         after = version_of(manifest)
+        before = version_of(show(merge_base, f"{entry.path}/{entry.manifest}"))
+        if entry.kind == INTEGRATIONS and after is None:
+            if before is not None:
+                found.append(f"{entry.path}: keep the version, which was {before}")
+            continue
         if after is None or parse(after) is None:
             found.append(f"{entry.path}: version must be MAJOR.MINOR.PATCH, optionally with a -prerelease")
             continue
-        before = version_of(show(merge_base, f"{entry.path}/manifest.toml"))
         if before is None or not installed_files_changed:
-            continue  # a new plugin, or only its README or tests changed
+            continue  # a new entry, or only its README or tests changed
         old = parse(before)
         if old is not None and parse(after) <= old:
             found.append(f"{entry.path}: files changed, so raise version above {before} (now {after})")

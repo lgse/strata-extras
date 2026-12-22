@@ -14,6 +14,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import unicodedata
 
 import extras
 from check_entries import entries
@@ -31,7 +32,23 @@ def installed_files(directory: Path) -> dict[str, str]:
     return hashes
 
 
-def describe(entry: extras.Entry, directory: Path) -> dict:
+def translations(manifest: dict, directory: Path) -> dict[str, dict[str, str]]:
+    """The entry's own words for its name and description, by language."""
+    found = {}
+    for path in sorted((directory / "locales").glob("*.json")):
+        table = json.loads(path.read_text())
+        texts = {}
+        for field, limit in extras.MAX_TRANSLATED_BYTES.items():
+            text = table.get(manifest.get(field), "")
+            plain = not any(unicodedata.category(character) == "Cc" for character in text)
+            if text.strip() and plain and len(text.encode()) <= limit:
+                texts[field] = text
+        if texts:
+            found[path.stem] = texts
+    return found
+
+
+def describe(entry: extras.Entry, directory: Path, owners: dict[str, list[str]]) -> dict:
     manifest = extras.parse_toml((directory / entry.manifest).read_text())
     item = {
         "kind": "plugin" if entry.kind == PLUGINS else "integration",
@@ -48,17 +65,23 @@ def describe(entry: extras.Entry, directory: Path) -> dict:
             "grants": sorted(extras.grants(manifest)),
         }
     else:
-        # Integrations have no version field; the file hashes identify a release.
         item |= {
             "category": manifest["category"],
             "protocol": manifest.get("protocol", 1),
             "runtime": manifest["runtime"],
         }
+        # Optional: Strata compares the file hashes to find an update.
+        if "version" in manifest:
+            item["version"] = manifest["version"]
+    maintainer = manifest.get("maintainer") or next(iter(extras.entry_owners(owners, entry)), None)
+    if maintainer:
+        item["maintainer"] = maintainer
     if "min_strata" in manifest:
         item["min_strata"] = manifest["min_strata"]
     locales = directory / "locales"
     if locales.is_dir():
         item["locales"] = sorted(path.stem for path in locales.glob("*.json"))
+        item["translations"] = translations(manifest, directory)
     item["files"] = installed_files(directory)
     return item
 
@@ -66,9 +89,11 @@ def describe(entry: extras.Entry, directory: Path) -> dict:
 def build(root: Path, commit: str) -> dict:
     status_file = root / extras.STATUS_FILE
     status = extras.load_status(status_file.read_text()) if status_file.is_file() else {}
+    owners_file = root / ".github" / "CODEOWNERS"
+    owners = extras.codeowners(owners_file.read_text()) if owners_file.is_file() else {}
     listed = []
     for entry, directory in entries(root):
-        item = describe(entry, directory)
+        item = describe(entry, directory, owners)
         item["status"] = status.get(entry.id, "active")
         listed.append(item)
     removed = [
