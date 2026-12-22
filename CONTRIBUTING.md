@@ -130,7 +130,7 @@ the repository. If someone else must upload them, mark the section `pending`.
   file can be 1 MiB. A plugin can have 128 files; an integration 32, all at its top
   level, besides `locales/`.
 - **An id Strata doesn't bundle.** CI rejects ids that Strata ships,
-  except those of the four entries that moved here from it.
+  except those of the three entries that moved here from it.
 
 ## Versions
 
