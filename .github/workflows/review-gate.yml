@@ -1,0 +1,60 @@
+name: Review gate
+
+# Runs the base branch's copy of this workflow and of scripts/, never the pull
+# request's: the pull request is fetched only as data for git to read. Do not
+# add a step that checks out, installs or runs anything from the head.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: review-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review-gate:
+    name: review-gate
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the pull request as data
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY" "+refs/pull/$PR/head:refs/remotes/pr/head"
+
+      - name: Withdraw core approval after a push
+        if: github.event.action == 'synchronize'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label core-approved || true
+
+      - name: Find who added core-approved
+        id: approval
+        if: github.event.action != 'synchronize' && contains(github.event.pull_request.labels.*.name, 'core-approved')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          login=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/events?per_page=100" \
+            --jq '.[] | select(.event == "labeled" and .label.name == "core-approved") | .actor.login' | tail -n 1)
+          echo "login=$login" >> "$GITHUB_OUTPUT"
+
+      - name: Decide
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          APPROVER: ${{ steps.approval.outputs.login }}
+        run: |
+          python3 scripts/review_gate.py \
+            --base HEAD --head refs/remotes/pr/head \
+            --author "$AUTHOR" --approved-by "$APPROVER"

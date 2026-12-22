@@ -1,0 +1,19 @@
+# Owners are notified of changes; the review-gate check, not CODEOWNERS, decides
+# what needs a core review. Do not turn on "Require review from Code Owners".
+# Core maintainers are listed in .github/core-maintainers.
+
+* @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht
+
+# One line per entry, sorted, naming the entry's maintainers. review-gate reads
+# the plugin lines to decide who may update a plugin without a core review. An
+# integration's catalog.toml maintainer must be listed on its line.
+#
+# /plugins/you.csv-inspector/ @you
+# /integrations/example/ @you
+
+# Repository files: core maintainers only. Keep these last so they win.
+/.github/ @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht
+/scripts/ @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht
+/AGENTS.md @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht
+/CLAUDE.md @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht
+/LICENSE @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht

@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+"""Shared rules for the entries in this repository.
+
+The authoritative validation lives in Strata itself. Until `strata plugin check`
+and `strata integration check` exist (lgse/strata#3567), these checks cover the
+repository's own policy plus the manifest rules most likely to be broken.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import re
+import tomllib
+
+PLUGINS = "plugins"
+INTEGRATIONS = "integrations"
+
+# Highest plugin api_version the newest Strata release accepts. Raise it when
+# Strata raises CURRENT_PLUGIN_API_VERSION.
+MAX_PLUGIN_API_VERSION = 3
+
+# `<author>.<name>`: lowercase, one dot. Strata accepts more, but a fixed shape
+# keeps ids unique per author and leaves `strata.` to first-party plugins.
+PLUGIN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$")
+RESERVED_PLUGIN_NAMESPACES = {"strata"}
+
+# Strata's provider slug (ASCII alphanumerics and `-`, at most 64 bytes),
+# narrowed to lowercase.
+INTEGRATION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+INTEGRATION_CATEGORIES = {"cloud", "devices", "version-control", "other"}
+# Strata writes these into an installed integration itself.
+INTEGRATION_RESERVED_FILES = {"provider.json", "catalog-install.json", "disabled"}
+
+LOCALE_FILE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?\.json$")
+
+# Files that document or test an entry but are not installed.
+NOT_INSTALLED_FILES = {"README.md"}
+NOT_INSTALLED_DIRECTORIES = {"tests"}
+
+
+@dataclass(frozen=True)
+class Entry:
+    kind: str  # PLUGINS or INTEGRATIONS
+    id: str
+
+    @property
+    def path(self) -> str:
+        return f"{self.kind}/{self.id}"
+
+    @property
+    def manifest(self) -> str:
+        return "manifest.toml" if self.kind == PLUGINS else "catalog.toml"
+
+
+def entry_of(path: str) -> Entry | None:
+    """The entry a repository path belongs to, if any."""
+    parts = path.split("/")
+    if len(parts) >= 3 and parts[0] in (PLUGINS, INTEGRATIONS) and parts[1]:
+        return Entry(parts[0], parts[1])
+    return None
+
+
+def installed(relative: str) -> bool:
+    """Whether a file inside an entry is copied into the user's install."""
+    first = relative.split("/", 1)[0]
+    if relative in NOT_INSTALLED_FILES or first in NOT_INSTALLED_DIRECTORIES:
+        return False
+    return not any(part.startswith((".", "_")) for part in relative.split("/"))
+
+
+def parse_toml(text: str) -> dict:
+    return tomllib.loads(text)
+
+
+def capability(name: str) -> str:
+    """Strata's capability name for a manifest value, accepting its aliases."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
+def grants(manifest: dict) -> set[str]:
+    """What turning a user plugin on records under `granted` in plugins.toml.
+
+    Mirrors "Consent for user plugins" in Strata's plugin reference. A manifest
+    asking for an entry its previous version lacked needs the user's consent
+    again, and in this repository a core maintainer's review.
+    """
+    result = {"run"}
+    capabilities = {capability(str(value)) for value in manifest.get("capabilities", [])}
+    result |= capabilities
+    process = manifest.get("process") or {}
+    if "process" in capabilities:
+        result |= {f"process:{program}" for program in process.get("allowed_programs", [])}
+        scope = process.get("scope", "active_file")
+        if scope in ("directory", "ancestor_root"):
+            result.add(f"process-scope:{scope}")
+        if scope == "ancestor_root":
+            markers = (manifest.get("annotations") or {}).get("ancestor_markers", [])
+            result |= {f"process-root:{marker}" for marker in markers}
+    unix_http = manifest.get("unix_http") or {}
+    if "unix_http" in capabilities:
+        result |= {f"unix-socket:{path}" for path in unix_http.get("allowed_sockets", [])}
+        result |= {f"unix-path:{path}" for path in unix_http.get("allowed_paths", [])}
+    return result
+
+
+def codeowners(text: str) -> dict[str, list[str]]:
+    """Owners by pattern, logins without the leading `@`."""
+    owners: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        pattern, *names = line.split()
+        owners[pattern] = [name.lstrip("@") for name in names]
+    return owners
+
+
+def entry_owners(table: dict[str, list[str]], entry: Entry) -> list[str]:
+    return table.get(f"/{entry.path}/", [])
+
+
+def core_maintainers(text: str) -> set[str]:
+    return {
+        line.strip().lstrip("@")
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }

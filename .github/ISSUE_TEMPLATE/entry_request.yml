@@ -1,0 +1,15 @@
+name: Request a plugin or integration
+description: Suggest an entry someone could build
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What it would do
+    validations:
+      required: true
+  - type: textarea
+    id: service
+    attributes:
+      label: Service or tool
+      description: For an integration, the Linux client, daemon or API it would talk to. Integrations need one that works on Linux.

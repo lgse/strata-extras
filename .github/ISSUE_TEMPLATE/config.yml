@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A problem with Strata itself
+    url: https://github.com/lgse/strata/issues/new/choose
+    about: Report bugs and request features for the Strata app in its repository.

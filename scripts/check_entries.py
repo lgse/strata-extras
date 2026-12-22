@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Check every plugin and integration against this repository's rules.
+
+Pass --strata with a checkout of lgse/strata to also reject ids that Strata
+bundles. Exits non-zero and prints one problem per line when anything fails.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import struct
+import sys
+
+import extras
+from check_versions import parse as parse_version
+from extras import INTEGRATIONS, PLUGINS, Entry
+
+PLUGIN_FILE_SUFFIXES = {".luau"}
+PLUGIN_TOP_LEVEL_FILES = {"manifest.toml", "README.md", "LICENSE"}
+MAX_ICON_BYTES = 64 * 1024
+MAX_ICON_SIDE = 256
+
+
+def bundled_ids(strata: Path) -> set[str]:
+    ids = set()
+    plugins = strata / "data" / "plugins"
+    if plugins.is_dir():
+        ids |= {path.name for path in plugins.iterdir() if (path / "manifest.toml").is_file()}
+    integrations = strata / "integrations"
+    if integrations.is_dir():
+        ids |= {path.name for path in integrations.iterdir() if (path / "catalog.toml").is_file()}
+    return ids
+
+
+def entries(root: Path) -> list[tuple[Entry, Path]]:
+    found = []
+    for kind in (PLUGINS, INTEGRATIONS):
+        directory = root / kind
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.iterdir()):
+            if path.name.startswith((".", "_")):
+                continue
+            found.append((Entry(kind, path.name), path))
+    return found
+
+
+def files(directory: Path) -> list[str]:
+    return sorted(
+        path.relative_to(directory).as_posix()
+        for path in directory.rglob("*")
+        if path.is_file() or path.is_symlink()
+    )
+
+
+def check_common(entry: Entry, directory: Path, owners: dict[str, list[str]], reserved: set[str]) -> list[str]:
+    problems = []
+    if not directory.is_dir() or directory.is_symlink():
+        return ["must be a directory"]
+    for relative in files(directory):
+        if (directory / relative).is_symlink():
+            problems.append(f"{relative}: symlinks are not allowed")
+    if not (directory / "README.md").is_file():
+        problems.append("README.md is missing")
+    if not extras.entry_owners(owners, entry):
+        problems.append(f"no line for /{entry.path}/ in .github/CODEOWNERS")
+    if entry.id in reserved:
+        problems.append("Strata bundles an entry with this id")
+    locales = directory / "locales"
+    if locales.exists():
+        for path in sorted(locales.iterdir()):
+            if not extras.LOCALE_FILE.match(path.name):
+                problems.append(f"locales/{path.name}: expected <language>.json, such as de.json or pt-BR.json")
+                continue
+            try:
+                table = json.loads(path.read_text())
+            except (ValueError, UnicodeDecodeError) as error:
+                problems.append(f"locales/{path.name}: {error}")
+                continue
+            if not isinstance(table, dict) or not all(
+                isinstance(key, str) and isinstance(value, str) for key, value in table.items()
+            ):
+                problems.append(f"locales/{path.name}: must map English text to translated text")
+    return problems
+
+
+def check_plugin(entry: Entry, directory: Path) -> list[str]:
+    problems = []
+    if not extras.PLUGIN_ID.match(entry.id):
+        problems.append("directory name must be <author>.<name>, lowercase, such as you.csv-inspector")
+    elif entry.id.split(".", 1)[0] in extras.RESERVED_PLUGIN_NAMESPACES:
+        problems.append("the strata. namespace is reserved for plugins Strata bundles")
+    try:
+        manifest = extras.parse_toml((directory / "manifest.toml").read_text())
+    except FileNotFoundError:
+        return [*problems, "manifest.toml is missing"]
+    except (ValueError, UnicodeDecodeError) as error:
+        return [*problems, f"manifest.toml: {error}"]
+    if manifest.get("id") != entry.id:
+        problems.append(f"manifest id {manifest.get('id')!r} must match the directory name")
+    for key in ("name", "version"):
+        if not isinstance(manifest.get(key), str) or not manifest[key].strip():
+            problems.append(f"manifest {key} must be a non-empty string")
+    if isinstance(manifest.get("version"), str) and parse_version(manifest["version"]) is None:
+        problems.append("manifest version must be MAJOR.MINOR.PATCH, optionally with a -prerelease")
+    api_version = manifest.get("api_version")
+    if not isinstance(api_version, int) or not 1 <= api_version <= extras.MAX_PLUGIN_API_VERSION:
+        problems.append(f"manifest api_version must be an integer in 1..={extras.MAX_PLUGIN_API_VERSION}")
+    kinds = manifest.get("kinds")
+    if not isinstance(kinds, list) or not kinds:
+        problems.append("manifest kinds must list at least one kind")
+    if "default_enabled" in manifest:
+        problems.append("default_enabled applies only to bundled plugins; remove it")
+    entry_file = manifest.get("entry", "init.luau")
+    if not isinstance(entry_file, str) or not (directory / entry_file).is_file():
+        problems.append(f"entry script {entry_file!r} is missing")
+    for relative in files(directory):
+        top = relative.split("/", 1)[0]
+        if relative in PLUGIN_TOP_LEVEL_FILES or top in ("locales", "tests"):
+            continue
+        if Path(relative).suffix not in PLUGIN_FILE_SUFFIXES:
+            problems.append(f"{relative}: plugins hold only manifest.toml, .luau modules, locales/ and tests/")
+    return problems
+
+
+def png_size(data: bytes) -> tuple[int, int] | None:
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return None
+    return struct.unpack(">II", data[16:24])
+
+
+def check_integration(entry: Entry, directory: Path, owners: dict[str, list[str]]) -> list[str]:
+    problems = []
+    if not extras.INTEGRATION_ID.match(entry.id):
+        problems.append("directory name must be a lowercase slug of letters, digits and -")
+    try:
+        catalog = extras.parse_toml((directory / "catalog.toml").read_text())
+    except FileNotFoundError:
+        return [*problems, "catalog.toml is missing"]
+    except (ValueError, UnicodeDecodeError) as error:
+        return [*problems, f"catalog.toml: {error}"]
+    if catalog.get("schema_version") != 1:
+        problems.append("catalog schema_version must be 1")
+    if catalog.get("id") != entry.id:
+        problems.append(f"catalog id {catalog.get('id')!r} must match the directory name")
+    name = catalog.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name.encode()) > 64:
+        problems.append("catalog name must be non-empty and at most 64 bytes")
+    for key in ("description", "maintainer", "runtime", "entry"):
+        if not isinstance(catalog.get(key), str) or not catalog[key].strip():
+            problems.append(f"catalog {key} must be a non-empty string")
+    if catalog.get("category") not in extras.INTEGRATION_CATEGORIES:
+        problems.append(f"catalog category must be one of {', '.join(sorted(extras.INTEGRATION_CATEGORIES))}")
+    runtime = catalog.get("runtime")
+    if isinstance(runtime, str) and "/" in runtime:
+        problems.append("catalog runtime is an interpreter name, not a path")
+    maintainer = catalog.get("maintainer")
+    if isinstance(maintainer, str) and maintainer not in extras.entry_owners(owners, entry):
+        problems.append(f"maintainer {maintainer!r} must be listed on the /{entry.path}/ line of .github/CODEOWNERS")
+    entry_file = catalog.get("entry")
+    if isinstance(entry_file, str) and not (directory / entry_file).is_file():
+        problems.append(f"entry {entry_file!r} is missing")
+    for reserved in sorted(extras.INTEGRATION_RESERVED_FILES):
+        if (directory / reserved).exists():
+            problems.append(f"{reserved}: Strata writes this file on install; do not ship it")
+    icons = catalog.get("icons") or {}
+    if catalog.get("icon") is not None and catalog.get("icon") not in icons:
+        problems.append("catalog icon must name an entry under [icons]")
+    for icon, file in icons.items():
+        path = directory / str(file)
+        if not path.is_file():
+            problems.append(f"icon {icon}: {file} is missing")
+            continue
+        data = path.read_bytes()
+        size = png_size(data)
+        if size is None:
+            problems.append(f"icon {icon}: {file} is not a PNG")
+        elif len(data) > MAX_ICON_BYTES or max(size) > MAX_ICON_SIDE:
+            problems.append(f"icon {icon}: {file} must be at most {MAX_ICON_SIDE}×{MAX_ICON_SIDE} and 64 KiB")
+    return problems
+
+
+def check(root: Path, reserved: set[str]) -> list[str]:
+    owners_file = root / ".github" / "CODEOWNERS"
+    owners = extras.codeowners(owners_file.read_text()) if owners_file.is_file() else {}
+    problems = []
+    for entry, directory in entries(root):
+        found = check_common(entry, directory, owners, reserved)
+        if directory.is_dir():
+            if entry.kind == PLUGINS:
+                found += check_plugin(entry, directory)
+            else:
+                found += check_integration(entry, directory, owners)
+        problems += [f"{entry.path}: {problem}" for problem in found]
+    return problems
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--strata", type=Path, help="a checkout of lgse/strata, to reject bundled ids")
+    arguments = parser.parse_args(argv)
+    reserved = bundled_ids(arguments.strata) if arguments.strata else set()
+    if arguments.strata and not reserved:
+        print(f"no bundled entries found under {arguments.strata}", file=sys.stderr)
+        return 2
+    problems = check(arguments.root, reserved)
+    for problem in problems:
+        print(problem)
+    count = len(entries(arguments.root))
+    print(f"{count} entries checked, {len(problems)} problems", file=sys.stderr)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

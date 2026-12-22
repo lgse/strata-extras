@@ -1,0 +1,30 @@
+name: Problem with a plugin or integration
+description: Report a bug in an entry from this repository
+labels: [bug]
+body:
+  - type: input
+    id: entry
+    attributes:
+      label: Entry
+      description: The directory, such as plugins/alice.csv-inspector or integrations/example.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Strata version
+      description: Find this under Settings → Updates.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: The error shown in Settings → Plugins or Settings → Integrations, your distribution, and anything else that helps.

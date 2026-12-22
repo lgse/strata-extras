@@ -1,0 +1,201 @@
+name: Pull request policy
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    name: Metadata policy
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Validate pull request metadata
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const errors = [];
+            const title = context.payload.pull_request.title;
+            const titlePattern = /^(feat|fix|docs|refactor|test|perf|build|ci|chore)(\([a-z0-9][a-z0-9._\/-]*\))?!?: [a-z0-9].+$/;
+
+            if (!titlePattern.test(title)) {
+              errors.push("The pull request title must use Conventional Commit format: <type>(optional-scope): <imperative description>");
+              core.error(`Invalid pull request title: ${title}`);
+            }
+
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+              per_page: 100,
+            });
+
+            // Match explicit coding-agent signatures without rejecting unrelated automation such as Dependabot.
+            const agentNames = String.raw`(?:claude(?:\s+(?:sonnet|opus|haiku|code))?|anthropic|cursor(?:\s+agent)?|junie|(?:openai\s+)?codex|chatgpt|github\s+copilot|copilot(?:\s+coding\s+agent)?|gemini(?:\s+code\s+assist)?|google(?:\s+labs)?\s+jules|jules|devin(?:\s+ai)?|windsurf(?:\s+agent)?|cascade|codeium|aider|cline|roo\s+code|qodo|amazon\s+q(?:\s+developer)?|openhands|swe-agent|sourcegraph\s+cody|replit\s+agent|ai\s+(?:coding\s+)?agent)`;
+            const agentIdentity = new RegExp(`\\b${agentNames}\\b`, "i");
+            const agentEmail = /(?:^|[+._-])(?:claude|anthropic|cursor(?:agent)?|junie|codex|chatgpt|copilot|gemini|jules|devin|windsurf|cascade|codeium|aider|cline|qodo|openhands|swe-agent)(?:[+._-]|@)|@(anthropic|cursor|openai|devin|codeium)\.(?:com|ai)$/i;
+            const agentLogin = /^(?:claude|anthropic-ai|cursor(?:agent)?|junie|codex|openai-codex|chatgpt|github-copilot|copilot(?:-swe-agent)?|gemini-code-assist|google-labs-jules|jules|devin-ai-integration|windsurf|codeium|aider|cline|roo-code|qodo|amazon-q-developer|openhands|swe-agent|sourcegraph-cody|replit-agent)(?:\[bot\])?$/i;
+            const allowedAutomationLogins = new Set(["dependabot[bot]"]);
+            const agentTrailer = new RegExp(`^\\s*(?:co-authored-by|signed-off-by):.*${agentNames}`, "im");
+            const agentMetadata = new RegExp(`^\\s*(?:[^A-Za-z0-9\\s]+\\s*)?(?:(?:claude|cursor|junie|codex|copilot|gemini|jules|devin|windsurf|cascade|codeium|aider|cline|qodo|openhands)-[a-z-]+\\s*:|generated (?:by|with)\\s*:?.*${agentNames})`, "im");
+            const attributionFailures = [];
+
+            for (const commit of commits) {
+              const gitIdentities = [
+                ["author", commit.commit.author],
+                ["committer", commit.commit.committer],
+              ];
+              const githubIdentities = [
+                ["author", commit.author],
+                ["committer", commit.committer],
+              ];
+
+              const reasons = [];
+              for (const [role, identity] of gitIdentities) {
+                if (agentIdentity.test(identity?.name ?? "") ||
+                    agentEmail.test(identity?.email ?? "")) {
+                  reasons.push(`${role} identity`);
+                }
+              }
+              for (const [role, identity] of githubIdentities) {
+                const login = identity?.login?.toLowerCase() ?? "";
+                if (!allowedAutomationLogins.has(login) && agentLogin.test(login)) {
+                  reasons.push(`${role} GitHub account`);
+                }
+              }
+
+              const message = commit.commit.message;
+              if (agentTrailer.test(message)) reasons.push("agent attribution trailer");
+              if (agentMetadata.test(message)) reasons.push("agent metadata");
+
+              if (reasons.length > 0) {
+                attributionFailures.push(`${commit.sha.slice(0, 7)}: ${[...new Set(reasons)].join(", ")}`);
+              }
+            }
+
+            if (attributionFailures.length > 0) {
+              errors.push(`AI agent attribution found in ${attributionFailures.length} commit(s)`);
+              core.summary
+                .addHeading("AI-agent-authored commits are not accepted")
+                .addList(attributionFailures)
+                .addRaw("Remove the listed commits, recreate the changes and commits as your own work under your own identity, then force-push the pull request branch.");
+            }
+
+            if (errors.length > 0) {
+              await core.summary.write();
+              core.setFailed(errors.join("; "));
+            }
+
+  visual-evidence:
+    name: Visual evidence
+    runs-on: ubuntu-24.04
+
+    steps:
+      # A plugin pull request must show what the plugin does. Translation, README
+      # and test changes are exempt. Rerun by editing the description.
+      - name: Require screenshots or a video for plugin changes
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+            const visible = /^plugins\/[^/]+\/(?!README\.md$|tests\/|locales\/)/;
+            const plugins = [...new Set(
+              files
+                .filter((file) => file.status !== "removed" && visible.test(file.filename))
+                .map((file) => file.filename.split("/")[1]),
+            )];
+            if (plugins.length === 0) {
+              core.info("No plugin behavior changed; no visual evidence needed.");
+              return;
+            }
+
+            const body = (pr.body ?? "").replace(/<!--[\s\S]*?-->/g, "");
+            const section = body.match(/^##\s+Visual evidence\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im)?.[1] ?? "";
+            const media = /https:\/\/github\.com\/user-attachments\/(?:assets|files)\/[\w-]+|https:\/\/(?:private-)?user-images\.githubusercontent\.com\/\S+|<img\s[^>]*src=|<video[\s>]|!\[[^\]]*\]\(\s*https?:\/\/[^)\s]+|https?:\/\/\S+\.(?:png|jpe?g|gif|webp|mp4|webm|mov)\b/i;
+            if (media.test(section)) {
+              core.info(`Visual evidence found for ${plugins.join(", ")}.`);
+              return;
+            }
+            await core.summary
+              .addHeading("Screenshots or a video are required")
+              .addRaw(`This pull request changes ${plugins.map((id) => `plugins/${id}`).join(", ")}. `)
+              .addRaw("Drag screenshots or a short video of the plugin in Strata into the Visual evidence section of the description, then save it; this check reruns on its own.")
+              .write();
+            core.setFailed("Add screenshots or a video of the plugin to the Visual evidence section of the pull request description.");
+
+  type-label:
+    name: Type label
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+
+    steps:
+      # Release notes are grouped by these labels; see .github/release.yml.
+      - name: Label pull request by Conventional Commit type
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const typeLabels = {
+              feat: "feature",
+              fix: "fix",
+              perf: "performance",
+              docs: "documentation",
+              refactor: "refactor",
+              test: "testing",
+              build: "build",
+              ci: "ci",
+              chore: "chore",
+            };
+            const managed = new Set([...Object.values(typeLabels), "deps", "breaking"]);
+
+            const pr = context.payload.pull_request;
+            const match = pr.title.match(/^([a-z]+)(?:\(([^)]*)\))?(!)?:/);
+            const wanted = new Set();
+            if (match?.[2] === "deps" && ["fix", "chore", "build"].includes(match[1])) {
+              wanted.add("deps");
+            } else if (match && typeLabels[match[1]]) {
+              wanted.add(typeLabels[match[1]]);
+            }
+            if (match?.[3]) wanted.add("breaking");
+
+            const { data: labels } = await github.rest.issues.listLabelsOnIssue({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+            });
+            const current = new Set(labels.map((label) => label.name));
+
+            for (const name of current) {
+              if (managed.has(name) && !wanted.has(name)) {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: pr.number,
+                  name,
+                });
+              }
+            }
+
+            const missing = [...wanted].filter((name) => !current.has(name));
+            if (missing.length > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                labels: missing,
+              });
+            }

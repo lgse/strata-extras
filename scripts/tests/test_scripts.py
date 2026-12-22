@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: MIT
+"""Tests for the repository scripts. Run: python3 -m unittest discover -s scripts/tests"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import build_index  # noqa: E402
+import check_entries  # noqa: E402
+import check_versions  # noqa: E402
+import extras  # noqa: E402
+import review_gate  # noqa: E402
+
+PLUGIN = """id = "alice.csv-inspector"
+name = "CSV Inspector"
+version = "1.0.0"
+api_version = 1
+description = "Previews CSV files."
+kinds = ["preview"]
+"""
+
+INTEGRATION = """schema_version = 1
+id = "example"
+name = "Example"
+description = "Sends files to Example."
+category = "other"
+maintainer = "bob"
+runtime = "python3"
+entry = "provider.py"
+"""
+
+CODEOWNERS = """* @core
+/plugins/alice.csv-inspector/ @alice @core
+/integrations/example/ @bob @core
+"""
+
+
+def write(root: Path, files: dict[str, str]) -> None:
+    for relative, text in files.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+def repository(root: Path) -> dict[str, str]:
+    return {
+        ".github/CODEOWNERS": CODEOWNERS,
+        ".github/core-maintainers": "core\n",
+        "plugins/alice.csv-inspector/manifest.toml": PLUGIN,
+        "plugins/alice.csv-inspector/init.luau": "return {}\n",
+        "plugins/alice.csv-inspector/README.md": "# CSV Inspector\n",
+        "integrations/example/catalog.toml": INTEGRATION,
+        "integrations/example/provider.py": "print()\n",
+        "integrations/example/README.md": "# Example\n",
+    }
+
+
+class GrantsTest(unittest.TestCase):
+    def test_lists_what_consent_records(self):
+        manifest = extras.parse_toml(
+            """capabilities = ["Process", "UnixHttp", "clipboard"]
+[process]
+scope = "ancestor_root"
+allowed_programs = ["git"]
+[annotations]
+ancestor_markers = [".git"]
+[unix_http]
+allowed_sockets = ["/run/x.sock"]
+allowed_paths = ["/status"]
+"""
+        )
+        self.assertEqual(
+            extras.grants(manifest),
+            {
+                "run",
+                "process",
+                "unix_http",
+                "clipboard",
+                "process:git",
+                "process-scope:ancestor_root",
+                "process-root:.git",
+                "unix-socket:/run/x.sock",
+                "unix-path:/status",
+            },
+        )
+
+    def test_active_file_scope_records_no_scope(self):
+        manifest = {"capabilities": ["process"], "process": {"allowed_programs": ["magick"]}}
+        self.assertEqual(extras.grants(manifest), {"run", "process", "process:magick"})
+
+
+class CheckEntriesTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        write(self.root, repository(self.root))
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def test_valid_repository_passes(self):
+        self.assertEqual(check_entries.check(self.root, set()), [])
+
+    def test_rejects_bundled_ids_and_reserved_namespace(self):
+        write(self.root, {"plugins/strata.thing/manifest.toml": PLUGIN.replace("alice.csv-inspector", "strata.thing")})
+        problems = check_entries.check(self.root, {"example"})
+        self.assertTrue(any("strata.thing: the strata. namespace" in p for p in problems))
+        self.assertTrue(any("integrations/example: Strata bundles" in p for p in problems))
+
+    def test_rejects_mismatched_id_and_shipped_registration(self):
+        write(
+            self.root,
+            {
+                "integrations/example/catalog.toml": INTEGRATION.replace('id = "example"', 'id = "other"'),
+                "integrations/example/provider.json": "{}",
+            },
+        )
+        problems = check_entries.check(self.root, set())
+        self.assertIn("integrations/example: catalog id 'other' must match the directory name", problems)
+        self.assertIn("integrations/example: provider.json: Strata writes this file on install; do not ship it", problems)
+
+    def test_rejects_unlisted_maintainer_and_stray_plugin_files(self):
+        write(
+            self.root,
+            {
+                "integrations/example/catalog.toml": INTEGRATION.replace('"bob"', '"carol"'),
+                "plugins/alice.csv-inspector/run.sh": "#!/bin/sh\n",
+                "plugins/alice.csv-inspector/locales/de.json": json.dumps({"CSV Inspector": "CSV-Prüfer"}),
+            },
+        )
+        problems = check_entries.check(self.root, set())
+        self.assertTrue(any("maintainer 'carol' must be listed" in p for p in problems))
+        self.assertTrue(any("run.sh: plugins hold only" in p for p in problems))
+        self.assertFalse(any("locales/de.json" in p for p in problems))
+
+
+class BuildIndexTest(unittest.TestCase):
+    def test_hashes_only_installed_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write(root, repository(root) | {"integrations/example/tests/test_provider.py": ""})
+            index = build_index.build(root, "0" * 40)
+        by_id = {entry["id"]: entry for entry in index["entries"]}
+        self.assertEqual(set(by_id["example"]["files"]), {"catalog.toml", "provider.py"})
+        self.assertEqual(by_id["example"]["protocol"], 1)
+        self.assertEqual(by_id["alice.csv-inspector"]["grants"], ["run"])
+        self.assertEqual(set(by_id["alice.csv-inspector"]["files"]), {"manifest.toml", "init.luau"})
+
+
+class ReviewGateTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.previous = Path.cwd()
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.root)], check=True)
+        os.chdir(self.root)
+        write(self.root, repository(self.root))
+        self.base = self.commit("base")
+
+    def tearDown(self):
+        os.chdir(self.previous)
+        self.directory.cleanup()
+
+    def commit(self, message: str) -> str:
+        subprocess.run(["git", "add", "-A"], check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", message],
+            check=True,
+        )
+        return subprocess.run(["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+    def change(self, files: dict[str, str]) -> str:
+        write(self.root, files)
+        return self.commit("change")
+
+    def reasons(self, head: str, author: str) -> list[str]:
+        return review_gate.reasons_for(self.base, head, author)
+
+    def test_maintainer_update_without_new_permissions_needs_no_review(self):
+        head = self.change({"plugins/alice.csv-inspector/init.luau": "return { x = 1 }\n"})
+        self.assertEqual(self.reasons(head, "alice"), [])
+
+    def test_other_author_needs_review(self):
+        head = self.change({"plugins/alice.csv-inspector/init.luau": "return { x = 1 }\n"})
+        self.assertEqual(len(self.reasons(head, "mallory")), 1)
+
+    def test_new_permissions_need_review(self):
+        manifest = PLUGIN + 'capabilities = ["process"]\n[process]\nallowed_programs = ["curl"]\n'
+        head = self.change({"plugins/alice.csv-inspector/manifest.toml": manifest})
+        (reason,) = self.reasons(head, "alice")
+        self.assertIn("process:curl", reason)
+
+    def test_fewer_permissions_need_no_review(self):
+        manifest = PLUGIN + 'capabilities = ["clipboard"]\n'
+        write(self.root, {"plugins/alice.csv-inspector/manifest.toml": manifest})
+        self.base = self.commit("with clipboard")
+        head = self.change({"plugins/alice.csv-inspector/manifest.toml": PLUGIN})
+        self.assertEqual(self.reasons(head, "alice"), [])
+
+    def test_integrations_new_plugins_and_repository_files_need_review(self):
+        head = self.change(
+            {
+                "integrations/example/provider.py": "print(1)\n",
+                "plugins/alice.other/manifest.toml": PLUGIN.replace("csv-inspector", "other"),
+                ".github/CODEOWNERS": CODEOWNERS + "/plugins/alice.other/ @alice\n",
+            }
+        )
+        reasons = self.reasons(head, "alice")
+        self.assertEqual(len(reasons), 3, reasons)
+
+    def test_codeowners_comes_from_the_base(self):
+        head = self.change(
+            {
+                ".github/CODEOWNERS": CODEOWNERS.replace("@alice", "@mallory"),
+                "plugins/alice.csv-inspector/init.luau": "return {}\n-- x\n",
+            }
+        )
+        reasons = self.reasons(head, "mallory")
+        self.assertTrue(any("@mallory is not its maintainer" in reason for reason in reasons))
+
+    def test_main_requires_a_core_approver(self):
+        head = self.change({"integrations/example/provider.py": "print(1)\n"})
+        args = ["--base", self.base, "--head", head, "--author", "bob"]
+        with open("/dev/null", "w") as quiet:
+            stdout, sys.stdout = sys.stdout, quiet
+            try:
+                self.assertEqual(review_gate.main(args), 1)
+                self.assertEqual(review_gate.main([*args, "--approved-by", "bob"]), 1)
+                self.assertEqual(review_gate.main([*args, "--approved-by", "core"]), 0)
+            finally:
+                sys.stdout = stdout
+
+
+class CheckVersionsTest(ReviewGateTest):
+    def problems(self, head: str) -> list[str]:
+        return check_versions.problems(self.base, head)
+
+    def test_changed_files_need_a_higher_version(self):
+        head = self.change({"plugins/alice.csv-inspector/init.luau": "return { x = 1 }\n"})
+        (problem,) = self.problems(head)
+        self.assertIn("raise version above 1.0.0", problem)
+
+    def test_bumped_version_passes(self):
+        head = self.change(
+            {
+                "plugins/alice.csv-inspector/init.luau": "return { x = 1 }\n",
+                "plugins/alice.csv-inspector/manifest.toml": PLUGIN.replace("1.0.0", "1.0.1"),
+            }
+        )
+        self.assertEqual(self.problems(head), [])
+
+    def test_readme_and_tests_need_no_bump_but_translations_do(self):
+        head = self.change(
+            {
+                "plugins/alice.csv-inspector/README.md": "# CSV Inspector, documented\n",
+                "plugins/alice.csv-inspector/tests/test.luau": "return {}\n",
+            }
+        )
+        self.assertEqual(self.problems(head), [])
+        head = self.change({"plugins/alice.csv-inspector/locales/de.json": "{}"})
+        self.assertEqual(len(self.problems(head)), 1)
+
+    def test_semver_precedence(self):
+        ordered = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1", "1.10.0"]
+        keys = [check_versions.parse(version) for version in ordered]
+        self.assertEqual(keys, sorted(keys))
+        self.assertIsNone(check_versions.parse("1.0"))
+        self.assertIsNone(check_versions.parse("01.0.0"))
+
+
+if __name__ == "__main__":
+    unittest.main()

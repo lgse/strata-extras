@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Bump together with the checksums from the release assets.
+  LUAU_VERSION: "0.751"
+  LUAU_SHA256: 5078ded062b0fbc9a9250974b4bcaa6cd10886c24ca4cefa75ef6ab6bd4af1e9
+  LUAU_LSP_VERSION: "1.71.0"
+  LUAU_LSP_SHA256: 8da6ed202c577bca5907ba40d43eb8f50c8807f427a866622c8831fdc11418c2
+  # The oldest Strata release this repository supports: its plugin types are
+  # what entries may rely on.
+  STRATA_TYPES_REF: v1.5.0
+
+jobs:
+  entries:
+    name: entries
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check out Strata's bundled entries
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lgse/strata
+          ref: main
+          path: .strata
+          sparse-checkout: |
+            data/plugins
+            integrations
+
+      - name: Test the repository scripts
+        run: python3 -m unittest discover -s scripts/tests
+
+      - name: Check every entry
+        run: python3 scripts/check_entries.py --strata .strata
+
+      - name: Require a version bump for changed plugins
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check_versions.py --base "origin/$BASE_REF"
+
+      - name: Build the index
+        run: python3 scripts/build_index.py --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/index.json"
+
+  plugin-syntax:
+    name: plugin-syntax
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Luau
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/luau.zip" \
+            "https://github.com/luau-lang/luau/releases/download/$LUAU_VERSION/luau-ubuntu.zip"
+          echo "$LUAU_SHA256  $RUNNER_TEMP/luau.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/luau"
+          unzip -q "$RUNNER_TEMP/luau.zip" -d "$RUNNER_TEMP/luau"
+          chmod +x "$RUNNER_TEMP/luau/luau-compile"
+
+      - name: Compile every plugin module
+        run: |
+          status=0
+          while IFS= read -r -d '' file; do
+            "$RUNNER_TEMP/luau/luau-compile" --null "$file" > /dev/null || status=1
+          done < <(find plugins -name '*.luau' -print0)
+          exit "$status"
+
+  plugin-types:
+    # Advisory: Strata's own bundled plugins do not type-check cleanly yet, so
+    # this reports problems without failing the pull request.
+    name: plugin-types (advisory)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install luau-lsp and Strata's plugin types
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/luau-lsp.zip" \
+            "https://github.com/JohnnyMorganz/luau-lsp/releases/download/$LUAU_LSP_VERSION/luau-lsp-linux-x86_64.zip"
+          echo "$LUAU_LSP_SHA256  $RUNNER_TEMP/luau-lsp.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/luau-lsp.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/luau-lsp"
+          curl -fsSL -o "$RUNNER_TEMP/strata.d.luau" \
+            "https://raw.githubusercontent.com/lgse/strata/$STRATA_TYPES_REF/types/strata.d.luau"
+
+      - name: Type-check each plugin
+        run: |
+          status=0
+          for plugin in plugins/*/; do
+            [ -f "$plugin/manifest.toml" ] || continue
+            echo "::group::$plugin"
+            find "$plugin" -name '*.luau' -print0 \
+              | xargs -0 -r "$RUNNER_TEMP/luau-lsp" analyze --platform=standard \
+                  --definitions="$RUNNER_TEMP/strata.d.luau" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+  integrations:
+    name: integrations
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the packages integration tests declare
+        run: |
+          packages=$(python3 scripts/integration_tests.py --apt-packages)
+          if [ -n "$packages" ]; then
+            sudo apt-get update
+            # shellcheck disable=SC2086
+            sudo apt-get install -y --no-install-recommends $packages
+          fi
+
+      - name: Compile entries and run each integration's tests
+        run: python3 scripts/integration_tests.py

@@ -1,0 +1,73 @@
+name: Release
+
+# Publishes index.json, which Strata reads from the latest release to offer
+# installs and updates (lgse/strata#3568). Runs once a day and releases only
+# when an entry changed since the last release, so users hear about updates at
+# most daily. Run it by hand to release sooner.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether anything changed
+        id: plan
+        run: |
+          last=$(git tag --list 'v*' --sort=-creatordate | head -n 1)
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- plugins integrations; then
+            echo "No entry changed since $last."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="v$(date -u +%Y.%m.%d)"
+          n=1
+          while git rev-parse -q --verify "refs/tags/$tag" > /dev/null; do
+            n=$((n + 1))
+            tag="v$(date -u +%Y.%m.%d).$n"
+          done
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Check out Strata's bundled entries
+        if: steps.plan.outputs.release == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lgse/strata
+          ref: main
+          path: .strata
+          sparse-checkout: |
+            data/plugins
+            integrations
+
+      - name: Check every entry
+        if: steps.plan.outputs.release == 'true'
+        run: python3 scripts/check_entries.py --strata .strata
+
+      - name: Build the index
+        if: steps.plan.outputs.release == 'true'
+        run: python3 scripts/build_index.py --commit "$GITHUB_SHA" --output index.json
+
+      - name: Publish the release
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          gh release create "$TAG" index.json \
+            --target "$GITHUB_SHA" --title "$TAG" --generate-notes
