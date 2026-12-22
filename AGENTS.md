@@ -68,6 +68,9 @@ repository; read them there, not from memory:
   `default_enabled` key.
 - **Maintainer.** Every entry has a line in `.github/CODEOWNERS`; an
   integration's catalog `maintainer` must be on it.
+- **Listing.** Every plugin has a table in `listing.toml` with its `category`
+  and up to five `topics`, which Strata's plugin list shows. Never put either
+  key in a plugin's `manifest.toml`: Strata 1.5 and older refuse it.
 - **Integration policy.** A working Linux client, daemon or API; the documented
   provider protocol only; no reading file contents to draw menus or badges; no
   selected paths in logs; tests against a mock or local service with no network.

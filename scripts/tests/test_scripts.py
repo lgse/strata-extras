@@ -40,6 +40,11 @@ runtime = "python3"
 entry = "provider.py"
 """
 
+LISTING = """["alice.csv-inspector"]
+category = "documents"
+topics = ["csv", "tables"]
+"""
+
 CODEOWNERS = """* @core
 /plugins/alice.csv-inspector/ @alice @core
 /integrations/example/ @bob @core
@@ -57,6 +62,7 @@ def repository(root: Path) -> dict[str, str]:
     return {
         ".github/CODEOWNERS": CODEOWNERS,
         ".github/core-maintainers": "core\n",
+        "listing.toml": LISTING,
         "plugins/alice.csv-inspector/manifest.toml": PLUGIN,
         "plugins/alice.csv-inspector/init.luau": "return {}\n",
         "plugins/alice.csv-inspector/README.md": "# CSV Inspector\n",
@@ -273,6 +279,81 @@ class StatusTest(unittest.TestCase):
         write(self.root, {"status.toml": 'example = "deprecated"\n'})
         (problem,) = check_entries.check(self.root, set())
         self.assertIn("status must be one of removed, unmaintained", problem)
+
+
+class ListingTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        write(self.root, repository(self.root))
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def problems(self, listing: str) -> list[str]:
+        write(self.root, {"listing.toml": listing})
+        return check_entries.check(self.root, set())
+
+    def test_index_files_a_plugin_under_its_category_and_topics(self):
+        index = build_index.build(self.root, "0" * 40)
+        by_id = {entry["id"]: entry for entry in index["entries"]}
+        plugin = by_id["alice.csv-inspector"]
+        self.assertEqual((plugin["category"], plugin["topics"]), ("documents", ["csv", "tables"]))
+        self.assertEqual(by_id["example"]["category"], "other", "an integration keeps its catalog's category")
+        self.assertNotIn("topics", by_id["example"])
+
+    def test_topics_are_optional(self):
+        self.assertEqual(self.problems('["alice.csv-inspector"]\ncategory = "other"\n'), [])
+        (plugin,) = (e for e in build_index.build(self.root, "0" * 40)["entries"] if e["kind"] == "plugin")
+        self.assertEqual(plugin["category"], "other")
+        self.assertNotIn("topics", plugin)
+
+    def test_every_plugin_and_nothing_else_has_a_table(self):
+        problems = self.problems('example = { category = "other" }\n"bob.gone" = { category = "media" }\n')
+        self.assertEqual(
+            problems,
+            [
+                "listing.toml: alice.csv-inspector has no table; add one with its category",
+                "listing.toml: bob.gone is not a plugin here; delete its table",
+                "listing.toml: example is not a plugin here; delete its table",
+            ],
+        )
+        (self.root / "listing.toml").unlink()
+        self.assertEqual(len(check_entries.check(self.root, set())), 1)
+
+    def test_rejects_what_strata_would_not_show(self):
+        cases = {
+            'topics = ["csv"]': "category must be one of developer, network",
+            'category = "games"': "category must be one of developer, network",
+            'category = "media"\nkind = "preview"': "has only category and topics, not kind",
+            'category = "media"\ntopics = "csv"': "topics must be a list of at most 5",
+            'category = "media"\ntopics = ["a", "b", "c", "d", "e", "f"]': "topics must be a list of at most 5",
+            'category = "media"\ntopics = ["csv", "csv"]': "topics must not repeat",
+        }
+        refused = ["", "CSV", "-csv", "csv-", "c sv", "tablé", "csv\\n", "x" * 25]
+        for topic in refused:
+            cases[f'category = "media"\ntopics = ["{topic}"]'] = "must be 1 to 24 lowercase letters"
+        cases['category = "media"\ntopics = [5]'] = "must be 1 to 24 lowercase letters"
+        for table, expected in cases.items():
+            (problem,) = self.problems(f'["alice.csv-inspector"]\n{table}\n')
+            self.assertTrue(problem.startswith("listing.toml: alice.csv-inspector: "), problem)
+            self.assertIn(expected, problem, table)
+        accepted = ", ".join(f'"{topic}"' for topic in ("a", "7z", "csv-files", "x" * 24))
+        self.assertEqual(self.problems(f'["alice.csv-inspector"]\ncategory = "media"\ntopics = [{accepted}]\n'), [])
+
+    def test_rejects_a_listing_that_is_not_tables(self):
+        (problem,) = self.problems('"alice.csv-inspector" = "documents"\n')
+        self.assertEqual(problem, "listing.toml: alice.csv-inspector: must be a table with a category")
+        (problem,) = self.problems("[broken\n")
+        self.assertTrue(problem.startswith("listing.toml: "), problem)
+
+    def test_a_manifest_names_neither(self):
+        manifest = PLUGIN + 'category = "documents"\ntopics = ["csv"]\n'
+        write(self.root, {"plugins/alice.csv-inspector/manifest.toml": manifest})
+        problems = check_entries.check(self.root, set())
+        self.assertEqual(len(problems), 2, problems)
+        for key in ("category", "topics"):
+            self.assertTrue(any(f"manifest {key} belongs in listing.toml" in p for p in problems), problems)
 
 
 class BuildIndexTest(unittest.TestCase):

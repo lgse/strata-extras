@@ -162,6 +162,50 @@ def load_status(text: str) -> dict[str, str]:
     return table
 
 
+LISTING_FILE = "listing.toml"
+# What Strata's plugin list files a plugin under; keep these equal to `PluginCategory`,
+# `MAX_TOPICS` and `is_valid_topic` in its strata-plugin-ir crate.
+PLUGIN_CATEGORIES = ("developer", "network", "media", "documents", "security", "system", "other")
+MAX_TOPICS = 5
+TOPIC = re.compile(r"^[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?\Z")
+LISTING_KEYS = ("category", "topics")
+
+
+def load_listing(text: str) -> dict[str, dict]:
+    """`listing.toml`: plugin id → its `category` and `topics`."""
+    table = parse_toml(text)
+    for entry_id, filed in table.items():
+        if not isinstance(filed, dict):
+            raise ValueError(f"{entry_id}: must be a table with a category")
+    return table
+
+
+def listing_problems(filed: dict) -> list[str]:
+    """What Strata would not show as written.
+
+    It files a category it does not know under "other" and leaves out a topic that
+    does not fit, so neither would fail anywhere else.
+    """
+    problems = []
+    unknown = sorted(filed.keys() - set(LISTING_KEYS))
+    if unknown:
+        problems.append(f"has only {' and '.join(LISTING_KEYS)}, not {', '.join(unknown)}")
+    if filed.get("category") not in PLUGIN_CATEGORIES:
+        problems.append(f"category must be one of {', '.join(PLUGIN_CATEGORIES)}")
+    topics = filed.get("topics", [])
+    if not isinstance(topics, list) or len(topics) > MAX_TOPICS:
+        return [*problems, f"topics must be a list of at most {MAX_TOPICS}"]
+    for topic in topics:
+        if not isinstance(topic, str) or not TOPIC.match(topic):
+            problems.append(
+                f"topic {topic!r} must be 1 to 24 lowercase letters, digits and hyphens,"
+                " starting and ending with a letter or digit"
+            )
+    if any(topics.count(topic) > 1 for topic in topics):
+        problems.append("topics must not repeat")
+    return problems
+
+
 def codeowners(text: str) -> dict[str, list[str]]:
     """Owners by pattern, logins without the leading `@`."""
     owners: dict[str, list[str]] = {}

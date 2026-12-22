@@ -1,0 +1,15 @@
+# How Strata's Settings → Plugins files each plugin, by id. Every plugin has a
+# table here, because a manifest.toml with these keys does not load in Strata 1.5
+# and older. See "Adding a plugin" in CONTRIBUTING.md.
+#
+# category: developer, network, media, documents, security, system or other.
+# topics:   up to 5 words that Strata shows, searches and filters by, each 1 to 24
+#           lowercase letters, digits and hyphens.
+#
+# ["alice.csv-inspector"]
+# category = "documents"
+# topics = ["csv", "tables"]
+
+["strata.tailscale-sftp"]
+category = "network"
+topics = ["tailscale", "sftp", "ssh", "vpn"]

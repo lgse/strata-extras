@@ -36,7 +36,9 @@ workflow by hand to release sooner.
 the oldest Strata tag whose plugin types entries may rely on
 (`STRATA_TYPES_REF`). Raise `MAX_PLUGIN_API_VERSION` in `scripts/extras.py`
 when Strata raises its plugin API version, and keep the file limits there equal to
-Strata's.
+Strata's. Keep `PLUGIN_CATEGORIES` and the topic rules there equal to Strata's
+too: a Strata that does not know a category files the plugin under **Other**, so
+add one here only once a release knows it.
 
 When a Strata release has `--check-plugin` and `--check-integration`, run them in
 `ci.yml` from that release's binary, with its SHA-256 pinned like the other tools.

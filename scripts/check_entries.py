@@ -187,6 +187,11 @@ def check_plugin(entry: Entry, directory: Path) -> list[str]:
         problems.append("manifest kinds must list at least one kind")
     if "default_enabled" in manifest:
         problems.append("default_enabled applies only to bundled plugins; remove it")
+    for key in extras.LISTING_KEYS:
+        if key in manifest:
+            problems.append(
+                f"manifest {key} belongs in {extras.LISTING_FILE}: Strata 1.5 and older refuse a manifest that has it"
+            )
     entry_file = manifest.get("entry", "init.luau")
     if entry_file not in installed_files(directory):
         problems.append(f"entry script {entry_file!r} is not among the files Strata installs")
@@ -279,10 +284,26 @@ def check_status(root: Path) -> list[str]:
     return problems
 
 
+def check_listing(root: Path) -> list[str]:
+    """Every plugin, and nothing else, is filed under a category and topics Strata shows."""
+    path = root / extras.LISTING_FILE
+    try:
+        table = extras.load_listing(path.read_text()) if path.is_file() else {}
+    except (ValueError, UnicodeDecodeError) as error:
+        return [f"{extras.LISTING_FILE}: {error}"]
+    plugins = {entry.id for entry, _ in entries(root) if entry.kind == PLUGINS}
+    problems = [f"{entry_id} has no table; add one with its category" for entry_id in sorted(plugins - table.keys())]
+    for entry_id, filed in sorted(table.items()):
+        if entry_id not in plugins:
+            problems.append(f"{entry_id} is not a plugin here; delete its table")
+        problems += [f"{entry_id}: {problem}" for problem in extras.listing_problems(filed)]
+    return [f"{extras.LISTING_FILE}: {problem}" for problem in problems]
+
+
 def check(root: Path, reserved: set[str]) -> list[str]:
     owners_file = root / ".github" / "CODEOWNERS"
     owners = extras.codeowners(owners_file.read_text()) if owners_file.is_file() else {}
-    problems = check_status(root)
+    problems = check_status(root) + check_listing(root)
     for entry, directory in entries(root):
         found = check_common(entry, directory, owners, reserved)
         if directory.is_dir():

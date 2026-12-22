@@ -90,6 +90,22 @@ the repository.
    and request path is shown to users before they turn the plugin on.
 5. Start at `version = "0.1.0"` or `"1.0.0"`, and do not set `default_enabled`;
    it applies only to bundled plugins.
+6. File the plugin in [`listing.toml`](listing.toml), in a table named after its
+   id, keeping the tables sorted:
+
+   ```toml
+   ["alice.csv-inspector"]
+   category = "documents"
+   topics = ["csv", "tables"]
+   ```
+
+   **Settings → Plugins** groups plugins by `category`, which is one of
+   `developer`, `network`, `media`, `documents`, `security`, `system` and
+   `other`. `topics` are optional: up to five words that Strata shows on the
+   plugin, searches, and filters by, each 1 to 24 lowercase letters, digits and
+   hyphens. Name what the plugin works with, such as a file format or a
+   service, not what every plugin is. Do not put either key in `manifest.toml`:
+   Strata 1.5 and older refuse a manifest with a key they do not know.
 
 ## Adding an integration
 
@@ -187,7 +203,7 @@ maintainer's review:
 | Someone other than the maintainer changes a plugin | Needed |
 | A new or removed entry | Needed |
 | Any change to an integration | Needed (they run unsandboxed) |
-| Anything outside `plugins/` and `integrations/` | Needed |
+| Anything outside `plugins/` and `integrations/`, such as a plugin's category or topics in `listing.toml` | Needed |
 
 A core maintainer approves by adding the `core-approved` label. A new push
 removes the label, so the approval always covers the latest commit. A core
