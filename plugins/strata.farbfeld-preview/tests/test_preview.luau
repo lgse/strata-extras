@@ -121,7 +121,8 @@ function tests.says_when_the_file_is_cut_short()
 end
 
 function tests.leaves_other_files_alone()
-	for _, bytes in { "not farbfeld data", "farbfeld", image(0, 4, ""), image(70000, 4, "") } do
+	local other_magic = "FARBFELD" .. string.pack(">I4I4", 4, 4)
+	for _, bytes in { "not farbfeld data", "farbfeld", other_magic, image(0, 4, ""), image(70000, 4, "") } do
 		use({ bytes = bytes, run = converted, calls = {} })
 		assert(open(#bytes) == nil, bytes)
 	end
