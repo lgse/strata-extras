@@ -17,17 +17,16 @@ use Strata's provider error dialog. KDE Connect manages transfer progress.
 ## Install or remove
 
 Install it from the community list in **Settings → Integrations**. It needs a
-running KDE Connect desktop daemon supporting `shareUrls`, a paired device, and a system
-Python 3.10 or later with PyGObject/Gio; the page checks for `kdeconnect-cli`
-and PyGObject and shows the install command for your distribution. Enable KDE
-Connect's file-sharing plugin for each device. This provider does not start the
-daemon or change pairing settings.
+running KDE Connect desktop daemon supporting `shareUrls`, a paired device, and
+a system Python 3.10 or later with PyGObject/Gio; the page checks for
+`kdeconnect-cli` and PyGObject and shows the install command for your
+distribution. Enable KDE Connect's file-sharing plugin for each device. This
+provider does not start the daemon or change pairing settings.
 
 Installing copies the program and message catalogs into
 `${XDG_CONFIG_HOME:-$HOME/.config}/strata/providers/kdeconnect/` and takes
-effect at once. Normal installations have no new KDE or Python dependency. As
-with every external provider, this is a trusted program running with your user
-permissions. Review it before installing.
+effect at once. As with every external provider, this is a trusted program
+running with your user permissions. Review it before installing.
 
 Turn it off with its switch, or select **Remove**, on the same page. If you
 previously added a custom KDE Connect action, disable it yourself in
@@ -68,7 +67,7 @@ are outside its contract.
 
 ## Tests
 
-With the system Python and PyGObject installed:
+With the system Python, PyGObject and `dbus-daemon` installed:
 
 ```bash
 cd integrations/kdeconnect
@@ -81,9 +80,10 @@ and framed subprocess I/O. The D-Bus tests start a private daemon and a
 simulated KDE Connect service. No selected content is read by the mock and no
 files are transferred to a physical device. CI runs them for every pull request.
 
-There is no GUI scenario for this provider yet. Strata's **Send to…** menu
-routing is covered by the file provider QA scenarios in Strata's repository; device routing, whole-selection submission, live device
-removal and notice feedback rest on the unit and D-Bus tests above.
+No GUI test drives this provider. Strata's **Send to…** menu routing is covered
+by the file provider QA scenarios in Strata's repository; device routing,
+whole-selection submission, live device removal and notice feedback rest on the
+unit and D-Bus tests above.
 Mock acceptance does not establish delivery to a phone. For a real transfer,
 install the provider, select disposable files, send to your chosen device, and
 verify their contents there before using it for documents.
