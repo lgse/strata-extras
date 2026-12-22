@@ -61,6 +61,7 @@ repository; read them there, not from memory:
   the same PR as any change to its installed files (everything except
   `README.md` and `tests/`); CI rejects a change that doesn't. Patch for fixes,
   minor for features, major when settings or behavior change incompatibly.
+  An integration's `version` is optional; once it has one, the same rule applies.
 - **Files.** A plugin holds only `manifest.toml`, `.luau` modules, `README.md`,
   `LICENSE`, `locales/` and `tests/`. An integration never ships
   `provider.json`, `catalog-install.json` or `disabled`. Never add a

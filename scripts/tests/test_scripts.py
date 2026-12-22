@@ -154,6 +154,8 @@ class CheckEntriesTest(unittest.TestCase):
                 "plugins/alice.csv-inspector/big.luau": "-" * (extras.MAX_FILE_BYTES + 1),
                 "plugins/alice.csv-inspector/locales/de.json": table,
                 "integrations/example/lib/helper.py": "",
+                "integrations/example/_helpers.py": "",
+                "integrations/example/tests/_fixture.py": "",
                 "integrations/example/catalog.toml": INTEGRATION + 'version = "1.0"\nprotocol = nan\nmin_strata = 1.5\n',
             },
         )
@@ -164,6 +166,7 @@ class CheckEntriesTest(unittest.TestCase):
             "alice.csv-inspector: locales/de.json: must be at most 64 KiB",
             "example: lib/helper.py: Strata installs no directory but locales/",
             "example: must have at most 32 files",
+            "example: _helpers.py: a name starting with . or _ is not installed",
             "example: catalog version must be MAJOR.MINOR.PATCH",
             "example: catalog min_strata must be MAJOR.MINOR.PATCH",
             "example: catalog protocol must be an integer",

@@ -64,6 +64,10 @@ def check_files(entry: Entry, directory: Path) -> list[str]:
     """The names, sizes and counts Strata accepts for the files it installs."""
     problems = []
     installed = installed_files(directory)
+    for relative in files(directory):
+        hidden = any(part.startswith((".", "_")) for part in relative.split("/"))
+        if hidden and not relative.startswith("tests/") and "__pycache__" not in relative.split("/"):
+            problems.append(f"{relative}: a name starting with . or _ is not installed; rename or remove it")
     sizes = {relative: (directory / relative).lstat().st_size for relative in installed}
     for relative, size in sizes.items():
         if len(relative) > extras.MAX_PATH_BYTES or not all(map(extras.FILE_NAME.match, relative.split("/"))):

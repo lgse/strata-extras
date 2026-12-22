@@ -120,7 +120,8 @@ the repository. If someone else must upload them, mark the section `pending`.
   shows them in the community list, each on one line, a name up to 256 bytes and a
   description up to 1600. Releases up to 1.5.0 show entries in English.
   Never copy English in as a placeholder.
-- **Plain file names.** Use letters, digits and `._+-`, and no symbolic links. A
+- **Plain file names.** Use letters, digits and `._+-`, not starting with `.` or
+  `_`, and no symbolic links. A
   file can be 1 MiB. A plugin can have 128 files; an integration 32, all at its top
   level, besides `locales/`.
 - **An id Strata doesn't bundle.** CI rejects ids that Strata ships.
