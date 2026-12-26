@@ -13,3 +13,7 @@
 ["strata.tailscale-sftp"]
 category = "network"
 topics = ["tailscale", "sftp", "ssh", "vpn"]
+
+["wmfeht.kicad-pcb-preview"]
+category = "developer"
+topics = ["kicad", "pcb", "electronics", "cad"]
