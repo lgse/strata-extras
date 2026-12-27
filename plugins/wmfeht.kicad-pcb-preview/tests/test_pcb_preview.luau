@@ -125,6 +125,7 @@ local ui_stub = {
 	separator = function(o) return { node = "separator", opts = o } end,
 	code_block = function(c, o) return { node = "code_block", code = c, opts = o } end,
 	canvas = function(o) return { node = "canvas", opts = o } end,
+	image = function(o) return { node = "image", opts = o } end,
 	image_viewport = function(o) return { node = "image_viewport", opts = o } end,
 	draw = {
 		rect = make_draw("rect"),
@@ -226,6 +227,33 @@ local function find_node(node: any, kind: string): any
 	return nil
 end
 
+local function find_node_by_key(node: any, key: string): any
+	if type(node) ~= "table" then return nil end
+	if node.props and node.props.key == key then return node.props end
+	if node.opts and node.opts.key == key then return node.opts end
+	if node.children then
+		for _, ch in node.children do
+			local hit = find_node_by_key(ch, key)
+			if hit then return hit end
+		end
+	end
+	return nil
+end
+
+local function find_text_containing(node: any, needle: string): any
+	if type(node) ~= "table" then return nil end
+	if node.node == "text" and type(node.text) == "string" and string.find(node.text, needle, 1, true) then
+		return node
+	end
+	if node.children then
+		for _, ch in node.children do
+			local hit = find_text_containing(ch, needle)
+			if hit then return hit end
+		end
+	end
+	return nil
+end
+
 local function find_button(node: any, label: string): any
 	if type(node) ~= "table" then return nil end
 	if node.node == "button" and node.opts and node.opts.label == label then return node.opts end
@@ -298,17 +326,25 @@ function tests.rgba_viewport_caches_and_invalidates_cleanly()
 	assert(string.find(box.last_svg, "DEMO REV A", 1, true) ~= nil)
 
 	local res = plugin.render(state, panel_ctx)
+	assert(find_button(res.node, "Flip") == nil, "Flip button must be removed")
 	local vp = find_node(res.node, "image_viewport")
 	assert(vp ~= nil and vp.key == "pcb-viewport" and vp.rgba ~= nil)
-	assert(find_button(res.node, "Flip") ~= nil)
+	local hint = find_text_containing(res.node, "Ctrl+Scroll zoom")
+	assert(hint ~= nil and hint.opts ~= nil and hint.opts.wrap == true and hint.opts.min_width == 0)
+	local lower_hint = string.lower(hint.text)
+	assert(string.find(lower_hint, "pan", 1, true) == nil and string.find(lower_hint, "flip", 1, true) == nil)
 	assert(box.process_calls == 1, "unchanged render must reuse cached RGBA")
 
+	-- flip_side action is removed and must not change side
 	plugin.on_action(state, "flip_side", nil)
+	assert(state.side == "both")
+
+	plugin.on_action(state, "set_side", "back")
 	assert(state.side == "back")
 	plugin.render(state, panel_ctx)
 	assert(box.process_calls == 2)
 
-	plugin.on_action(state, "flip_side", nil)
+	plugin.on_action(state, "set_side", "front")
 	assert(state.side == "front")
 	plugin.render(state, panel_ctx)
 	assert(box.process_calls == 3)
@@ -318,9 +354,11 @@ function tests.rgba_viewport_caches_and_invalidates_cleanly()
 	assert(box.process_calls == 4)
 
 	plugin.on_action(state, "select_net", "GND")
-	plugin.render(state, panel_ctx)
+	local net_res = plugin.render(state, panel_ctx)
 	assert(box.process_calls == 5)
 	assert(string.find(box.last_svg, "Net: GND", 1, true) ~= nil)
+	local net_detail = find_text_containing(net_res.node, "GND ·")
+	assert(net_detail ~= nil and net_detail.opts ~= nil and net_detail.opts.wrap == true and net_detail.opts.min_width == 0)
 
 	plugin.on_config_change(state, { board_theme = "green_pcb", default_side = "both", show_zones = true, show_silkscreen = true, show_labels = true, show_fab = true })
 	plugin.render(state, panel_ctx)
@@ -342,8 +380,13 @@ function tests.rsvg_png_and_canvas_fallbacks_work()
 	install_strata({ fail_magick = true, fail_rsvg = true })
 	local fb = plugin.open(open_ctx())
 	assert(fb.raster_mode == "canvas" and fb.cached_rgba == nil and fb.cached_png == nil)
-	local cv = find_node(plugin.render(fb, panel_ctx).node, "canvas")
+	local fb_res = plugin.render(fb, panel_ctx)
+	local cv = find_node(fb_res.node, "canvas")
 	assert(cv ~= nil and #cv.ops > 10)
+	local fb_hint = find_text_containing(fb_res.node, "Scroll zoom")
+	assert(fb_hint ~= nil and fb_hint.opts ~= nil and fb_hint.opts.wrap == true and fb_hint.opts.min_width == 0)
+	local lower_fb_hint = string.lower(fb_hint.text)
+	assert(string.find(lower_fb_hint, "pan", 1, true) == nil and string.find(lower_fb_hint, "flip", 1, true) == nil)
 	local seen_text = false
 	for _, op in cv.ops do
 		if op.op == "text" then
@@ -380,6 +423,9 @@ function tests.rsvg_png_and_canvas_fallbacks_work()
 	assert(fb.zoom == 1.0 and fb.pan_x == 0 and fb.pan_y == 0)
 	assert(plugin.on_key(fb, { key = "+", ctrl = false, alt = false, shift = false, super_key = false }) == true)
 	assert(plugin.on_key(fb, { key = "f", ctrl = false, alt = false, shift = false, super_key = false }) == false)
+	plugin.on_action(fb, "set_tab", "bom")
+	assert(plugin.on_key(fb, { key = "+", ctrl = false, alt = false, shift = false, super_key = false }) == false)
+	plugin.on_action(fb, "set_tab", "board")
 end
 
 function tests.tabs_find_and_clipboard_exports()

@@ -336,8 +336,8 @@ local function clamp_pan(state: PcbState)
 	local base_scale = math.min(avail_w / state.board.width_mm, avail_h / state.board.height_mm)
 	local board_w_px = state.board.width_mm * base_scale * state.zoom
 	local board_h_px = state.board.height_mm * base_scale * state.zoom
-	local max_x = math.max(0, (board_w_px + state.canvas_w) * 0.5 - 64)
-	local max_y = math.max(0, (board_h_px + state.canvas_h) * 0.5 - 64)
+	local max_x = math.max(64, (board_w_px + state.canvas_w) * 0.5 - 64)
+	local max_y = math.max(64, (board_h_px + state.canvas_h) * 0.5 - 64)
 	if state.pan_x < -max_x then
 		state.pan_x = -max_x
 	elseif state.pan_x > max_x then
@@ -500,11 +500,6 @@ local function build_toolbar(state: PcbState): ViewNode
 			},
 			on_change = "set_side",
 		}))
-		table.insert(items, ui.button({
-			label = "Flip",
-			tooltip = "Flip between Front and Back copper views",
-			on_press = "flip_side",
-		}))
 		if state.cached_rgba == nil and state.cached_png == nil then
 			table.insert(items, ui.button({ label = "-", variant = "ghost", on_press = "zoom_out" }))
 			table.insert(items, ui.button({
@@ -626,7 +621,7 @@ local function build_board_tab(state: PcbState, panel_ctx: PanelCtx): { ViewNode
 			radius = 6,
 		}, {
 			ui.badge("Find", { tone = "accent" }),
-			ui.text(match_msg, { color = "text_muted", monospace = true }),
+			ui.text(match_msg, { color = "text_muted", monospace = true, wrap = true, flex = 1, min_width = 0 }),
 		}))
 	end
 
@@ -634,12 +629,19 @@ local function build_board_tab(state: PcbState, panel_ctx: PanelCtx): { ViewNode
 		rasterize_board(state)
 	end
 
+	local canvas_w = math.max(280, math.floor(panel_ctx.viewport.width - 24))
+	local canvas_h = math.max(240, math.floor(panel_ctx.viewport.height - 148))
+	state.canvas_w = canvas_w
+	state.canvas_h = canvas_h
+	clamp_pan(state)
+
 	local hint_text: string
 	if state.cached_rgba ~= nil or state.cached_png ~= nil then
 		local side_label = if state.side == "front"
 			then "Front"
 			elseif state.side == "back" then "Back (mirrored)"
 			else "Both sides"
+		local caption_text = string.format("%.1f × %.1f mm · %s", board.width_mm, board.height_mm, side_label)
 		local vp_node: ViewNode
 		if state.cached_rgba ~= nil then
 			vp_node = ui.image_viewport({
@@ -647,7 +649,7 @@ local function build_board_tab(state: PcbState, panel_ctx: PanelCtx): { ViewNode
 				rgba = state.cached_rgba,
 				fit = "contain",
 				flex = 1,
-				caption = string.format("%.1f × %.1f mm · %s", board.width_mm, board.height_mm, side_label),
+				caption = caption_text,
 			})
 		else
 			vp_node = ui.image_viewport({
@@ -655,7 +657,7 @@ local function build_board_tab(state: PcbState, panel_ctx: PanelCtx): { ViewNode
 				png_bytes = state.cached_png,
 				fit = "contain",
 				flex = 1,
-				caption = string.format("%.1f × %.1f mm · %s", board.width_mm, board.height_mm, side_label),
+				caption = caption_text,
 			})
 		end
 		table.insert(nodes, ui.col({
@@ -665,13 +667,8 @@ local function build_board_tab(state: PcbState, panel_ctx: PanelCtx): { ViewNode
 			border_color = "border_muted",
 			border_width = 1,
 		}, { vp_node }))
-		hint_text = "Ctrl+Scroll zoom · Drag to pan when zoomed"
+		hint_text = "Ctrl+Scroll zoom"
 	else
-		local canvas_w = math.max(280, math.floor(panel_ctx.viewport.width - 24))
-		local canvas_h = math.max(240, math.floor(panel_ctx.viewport.height - 148))
-		state.canvas_w = canvas_w
-		state.canvas_h = canvas_h
-		clamp_pan(state)
 		local rendered = renderer.render(board, {
 			width = canvas_w,
 			height = canvas_h,
@@ -703,28 +700,29 @@ local function build_board_tab(state: PcbState, panel_ctx: PanelCtx): { ViewNode
 			on_drag = "canvas_drag",
 			on_double_press = "zoom_fit",
 		}))
-		hint_text = "Scroll zoom · Drag pan · F flip · 0 fit"
+		hint_text = "Scroll zoom · 0 fit"
 	end
 
 	local st = board.stats
-	local footer_right: ViewNode
+	local footer_detail: ViewNode
 	if #state.selected_net > 0 then
 		local ns = board.nets_by_name[state.selected_net]
 		local detail = if ns
 			then string.format("%s · %d pads, %d tracks, %d vias, %d zones", ns.name, ns.pads, ns.tracks, ns.vias, ns.zones)
 			else state.selected_net
-		footer_right = ui.text(detail, { color = "accent", monospace = true })
+		footer_detail = ui.text(detail, { color = "accent", monospace = true, wrap = true, min_width = 0 })
 	else
-		footer_right = ui.text(hint_text, { color = "text_muted" })
+		footer_detail = ui.text(hint_text, { color = "text_muted", wrap = true, min_width = 0 })
 	end
 
-	table.insert(nodes, ui.row({ gap = 6, align = "center", padding = { v = 2, h = 2 } }, {
-		ui.badge(string.format("%.1f × %.1f mm", board.width_mm, board.height_mm), { tone = "accent" }),
-		ui.badge(string.format("%dL · %.2f mm", st.copper_layer_count, board.thickness_mm), { tone = "muted" }),
-		ui.badge(string.format("%d parts", st.footprint_count), { tone = "muted" }),
-		ui.badge(string.format("%d nets", st.net_count), { tone = "muted" }),
-		ui.spacer(1),
-		footer_right,
+	table.insert(nodes, ui.col({ gap = 4, padding = { v = 2, h = 2 }, min_width = 0 }, {
+		ui.row({ gap = 6, align = "center", min_width = 0 }, {
+			ui.badge(string.format("%.1f × %.1f mm", board.width_mm, board.height_mm), { tone = "accent" }),
+			ui.badge(string.format("%dL · %.2f mm", st.copper_layer_count, board.thickness_mm), { tone = "muted" }),
+			ui.badge(string.format("%d parts", st.footprint_count), { tone = "muted" }),
+			ui.badge(string.format("%d nets", st.net_count), { tone = "muted" }),
+		}),
+		footer_detail,
 	}))
 
 	return nodes
@@ -866,7 +864,7 @@ function M.render(state: PcbState, panel_ctx: PanelCtx): PanelResult
 			radius = 6,
 		}, {
 			ui.badge("Truncated", { tone = "warning" }),
-			ui.text("File exceeds 4 MiB preview read limit; showing parsed portion.", { color = "text_muted" }),
+			ui.text("File exceeds 4 MiB preview read limit; showing parsed portion.", { color = "text_muted", wrap = true, flex = 1, min_width = 0 }),
 		}))
 	end
 
@@ -904,13 +902,6 @@ function M.on_action(state: PcbState, action_id: string, payload: JsonValue?)
 			state.side = s
 			state.raster_dirty = true
 		end
-	elseif action_id == "flip_side" then
-		if state.side == "back" then
-			state.side = "front"
-		else
-			state.side = "back"
-		end
-		state.raster_dirty = true
 	elseif action_id == "toggle_layer" then
 		local which = extract_string_payload(payload)
 		if which == "f_cu" then
@@ -1011,6 +1002,9 @@ end
 
 function M.on_key(state: PcbState, key: KeyEvent): boolean?
 	if key.ctrl or key.alt or key.super_key then
+		return false
+	end
+	if state.tab ~= "board" then
 		return false
 	end
 	-- Let Strata's native ImageView handle zoom/pan keys when image_viewport is active.

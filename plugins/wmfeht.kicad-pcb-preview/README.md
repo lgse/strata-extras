@@ -6,10 +6,10 @@ layer stackup inspector. Supports KiCad 6, 7, 8, 9, and 10 S-expression board fi
 
 ## Features
 
-- **Board viewer** with Both / Front (`F.Cu`) / Back (`B.Cu`, mirrored) views, a
-  **Flip** toolbar button, layer toggles (`F.Cu`, `B.Cu`, Zones, Silk, Fab,
-  Labels), net highlighting, search match boxes, and a scale bar placed in the
-  bottom margin outside the board outline.
+- **Board viewer** with Both / Front (`F.Cu`) / Back (`B.Cu`, mirrored) views,
+  layer toggles (`F.Cu`, `B.Cu`, Zones, Silk, Fab, Labels), net highlighting,
+  search match boxes, and a scale bar placed in the bottom margin outside the
+  board outline.
 - **Native GPU zoom and pan** via Strata's `image_viewport` (Ctrl+Scroll or
   pinch to zoom, drag to pan when zoomed) when ImageMagick (`magick`) or
   `rsvg-convert` is available, with an automatic pure-Luau `ui.canvas` fallback.
