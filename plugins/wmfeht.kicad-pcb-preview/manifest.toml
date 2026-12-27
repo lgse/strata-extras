@@ -1,0 +1,80 @@
+id = "wmfeht.kicad-pcb-preview"
+name = "KiCad PCB Preview"
+version = "1.0.0"
+api_version = 1
+description = "Interactive 2D vector board viewer, BOM table, net highlighter, and layer stackup inspector for KiCad PCB (.kicad_pcb) files."
+entry = "init.luau"
+kinds = ["preview"]
+capabilities = ["clipboard", "process"]
+
+[preview]
+extensions = ["kicad_pcb"]
+mime_types = ["application/x-kicad-pcb"]
+priority = 20
+override_builtin = true
+
+[process]
+allowed_programs = ["magick", "rsvg-convert"]
+
+[defaults]
+board_theme = "kicad_dark"
+default_side = "both"
+show_zones = true
+show_silkscreen = true
+show_labels = true
+show_fab = false
+
+[[settings_schema]]
+key = "board_theme"
+label = "Board theme"
+description = "Color palette used for soldermask, copper layers, and silkscreen"
+section = "Appearance"
+type = "enum"
+options = [
+    { value = "kicad_dark", label = "KiCad Dark" },
+    { value = "green_pcb", label = "Green Soldermask" },
+    { value = "black_pcb", label = "Matte Black" },
+    { value = "blue_pcb", label = "Blue Soldermask" },
+    { value = "purple_pcb", label = "Purple (OSH Park)" },
+    { value = "red_pcb", label = "Red Soldermask" },
+]
+
+[[settings_schema]]
+key = "default_side"
+label = "Default board side"
+description = "Initial copper viewing side when opening a PCB file"
+section = "View"
+type = "enum"
+options = [
+    { value = "both", label = "Both Sides" },
+    { value = "front", label = "Front (F.Cu)" },
+    { value = "back", label = "Back (B.Cu)" },
+]
+
+[[settings_schema]]
+key = "show_zones"
+label = "Show copper zones"
+description = "Render filled copper pours and keepout zones"
+section = "Layers"
+type = "bool"
+
+[[settings_schema]]
+key = "show_silkscreen"
+label = "Show silkscreen"
+description = "Render F.SilkS and B.SilkS component outlines and graphics"
+section = "Layers"
+type = "bool"
+
+[[settings_schema]]
+key = "show_labels"
+label = "Show reference labels"
+description = "Render footprint reference designators on the board when zoomed in"
+section = "Layers"
+type = "bool"
+
+[[settings_schema]]
+key = "show_fab"
+label = "Show fab & courtyard"
+description = "Render fabrication and courtyard outlines for footprints and board graphics"
+section = "Layers"
+type = "bool"

@@ -14,6 +14,7 @@
 /integrations/kdeconnect/ @HopelessBhai @l0gicgate
 /integrations/localsend/ @l0gicgate
 /plugins/strata.tailscale-sftp/ @l0gicgate
+/plugins/wmfeht.kicad-pcb-preview/ @wmfeht
 
 # Repository files: core maintainers only. Keep these last so they win.
 /.github/ @JoeJoeflyn @kallupx @l0gicgate @ogarza @spandan11106 @wmfeht
